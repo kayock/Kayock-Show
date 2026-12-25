@@ -1,0 +1,82 @@
+{
+  "bind_host": "127.0.0.1",
+  "bind_port": 8098,
+  "timezone": "America/Denver",
+  "location": {
+    "name": "Your City",
+    "latitude": 0.0,
+    "longitude": 0.0
+  },
+  "homepage_url": "http://127.0.0.1:3002/",
+  "ha_url": "http://127.0.0.1:8123",
+  "ha_token_file": "/etc/kayock-show/ha-long-lived-token",
+  "gateway_url": "http://127.0.0.1:8788",
+  "fleet_url": "http://127.0.0.1:5001",
+  "pocket_health_url": "http://127.0.0.1:8780/health",
+  "bryce_models_url": "http://127.0.0.1:11435/v1/models",
+  "kayock_voice_health_url": "http://127.0.0.1:8768/health",
+  "radar_url": "https://radar.weather.gov/ridge/standard/YOUR_SITE_loop.gif",
+  "radar_cache_seconds": 120,
+  "weather_cache_seconds": 600,
+  "services_cache_seconds": 12,
+  "fleet_cache_seconds": 10,
+  "echo_media_player": "media_player.echo_show_5_media_player",
+  "echo_tts_entity": "tts.kayock_voice",
+  "announce_timers": true,
+  "announce_reminders": true,
+  "device_entities": {
+    "satellite": "assist_satellite.echo_show_5_assist_satellite",
+    "wake_word": "select.echo_show_5_wake_word",
+    "wake_word_2": "select.echo_show_5_wake_word_2",
+    "assistant": "select.echo_show_5_assistant",
+    "assistant_2": "select.echo_show_5_assistant_2",
+    "mute": "switch.echo_show_5_mute",
+    "do_not_disturb": "switch.echo_show_5_do_not_disturb",
+    "timer_ringing": "binary_sensor.echo_show_5_timer_ringing",
+    "ringing_timers": "sensor.echo_show_5_ringing_timers",
+    "media_player": "media_player.echo_show_5_media_player",
+    "light_ring": "light.echo_show_5_light_ring"
+  },
+  "routines": [
+    {
+      "id": "good_morning",
+      "title": "Good Morning",
+      "description": "Local briefing: time, weather, reminders, lists and device status.",
+      "default_enabled": false,
+      "phrases": ["good morning", "start good morning"]
+    },
+    {
+      "id": "dinner_time",
+      "title": "Dinner Time",
+      "description": "Dinner announcement plus an optional 15 minute kitchen timer.",
+      "default_enabled": false,
+      "timer": {"name": "Dinner", "seconds": 900},
+      "phrases": ["dinner time", "start dinner time"]
+    },
+    {
+      "id": "bedtime",
+      "title": "Bedtime",
+      "description": "Local bedtime briefing: tomorrow's weather, reminders and quiet summary.",
+      "default_enabled": false,
+      "phrases": ["bedtime", "start bedtime"]
+    }
+  ],
+  "family_messages": {
+    "dinner_ready": {
+      "label": "Dinner is ready",
+      "text": "Dinner is ready. Please come to the kitchen."
+    },
+    "come_kitchen": {
+      "label": "Come to the kitchen",
+      "text": "Please come to the kitchen."
+    },
+    "time_to_go": {
+      "label": "Time to go",
+      "text": "It is time to go."
+    },
+    "all_hands": {
+      "label": "All hands",
+      "text": "Everyone, please come to the main room."
+    }
+  }
+}

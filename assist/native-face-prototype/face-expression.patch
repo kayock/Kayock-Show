@@ -1,0 +1,221 @@
+--- a/src/ui/face.c
++++ b/src/ui/face.c
+@@ -11,7 +11,8 @@
+ 
+ /* the core's patterns (ring.h, main.c led()), as ring_band.c has them: how long each shows, -1 until unset */
+ enum { P_RESET, P_LISTEN, P_THINK, P_TALK, P_END, P_CALL_OUT, P_CALL_IN, P_CALL, P_CALL_END, P_ERROR, P_MUTE, P_UNMUTE,
+-       P_DND, P_IDENTIFY, P_LOGIN, P_PAIRING, P_TIMER, P_TIMER_SHORT, P_SETUP, P_PLUGIN, P_COUNT };
++       P_DND, P_IDENTIFY, P_LOGIN, P_PAIRING, P_TIMER, P_TIMER_SHORT, P_SETUP, P_PLUGIN,
++       P_K_CURIOUS, P_K_DELIGHT, P_K_SURPRISE, P_K_PLAYFUL, P_K_SLEEPY, P_COUNT };
+ static const struct { const char *name; int ms; } pats[P_COUNT] = {
+     [P_RESET] = { "factory-reset", -1 }, [P_LISTEN] = { "active-start", -1 }, [P_THINK] = { "active-thinking", -1 },
+     [P_TALK] = { "active-talking", -1 }, [P_END] = { "active-end", 600 }, [P_CALL_OUT] = { "call_outbound_ringing", -1 },
+@@ -20,11 +21,15 @@
+     [P_DND] = { "do_not_disturb", 1760 }, [P_IDENTIFY] = { "zzz_rainbow", -1 }, [P_LOGIN] = { "authenticated_setup_mode", -1 },
+     [P_PAIRING] = { "scone-setup", -1 }, [P_TIMER] = { "ready-timer", -1 }, [P_TIMER_SHORT] = { "ready-timer-short", 2233 },
+     [P_SETUP] = { "setup-mode", -1 }, [P_PLUGIN] = { "wait", -1 },
++    /* offline prototype only: these names are not sent by the built hassmic core yet */
++    [P_K_CURIOUS] = { "kayock-curious", 1300 }, [P_K_DELIGHT] = { "kayock-delight", 1000 },
++    [P_K_SURPRISE] = { "kayock-surprise", 700 }, [P_K_PLAYFUL] = { "kayock-playful", 1000 },
++    [P_K_SLEEPY] = { "kayock-sleepy", -1 },
+ };
+ 
+ /* what the face shows, first wins */
+ enum { M_IDLE, M_RESET, M_CALL_IN, M_CALL_OUT, M_CALL, M_LISTEN, M_THINK, M_TALK, M_TIMER, M_ERROR, M_MUTE, M_DND,
+-       M_IDENTIFY, M_LOGIN, M_PLUGIN, M_PAIRING, M_SETUP };
++       M_IDENTIFY, M_LOGIN, M_PLUGIN, M_PAIRING, M_SETUP, M_CURIOUS, M_DELIGHT, M_SURPRISE, M_PLAYFUL, M_SLEEPY };
+ 
+ int pat_find(const char *name)
+ {
+@@ -67,6 +72,11 @@
+     if (pat_on(s, P_ERROR)) return M_ERROR;
+     if (s->mute || pat_on(s, P_MUTE)) return M_MUTE;
+     if (s->dnd) return M_DND;
++    if (pat_on(s, P_K_SURPRISE)) return M_SURPRISE;
++    if (pat_on(s, P_K_DELIGHT)) return M_DELIGHT;
++    if (pat_on(s, P_K_CURIOUS)) return M_CURIOUS;
++    if (pat_on(s, P_K_PLAYFUL)) return M_PLAYFUL;
++    if (pat_on(s, P_K_SLEEPY)) return M_SLEEPY;
+     if (pat_on(s, P_IDENTIFY)) return M_IDENTIFY;
+     if (pat_on(s, P_LOGIN)) return M_LOGIN;
+     if (pat_on(s, P_PLUGIN)) return M_PLUGIN;
+@@ -147,20 +157,49 @@
+ }
+ 
+ /* the eyes and the mouth; returns whether anything still moves */
++static uint32_t mixc(uint32_t a, uint32_t b, float k)
++{
++    k = clampf(k, 0, 1);
++    uint32_t r = (uint32_t)(((a >> 16 & 255) * (1 - k) + (b >> 16 & 255) * k) + 0.5f);
++    uint32_t g = (uint32_t)(((a >> 8 & 255) * (1 - k) + (b >> 8 & 255) * k) + 0.5f);
++    uint32_t bl = (uint32_t)(((a & 255) * (1 - k) + (b & 255) * k) + 0.5f);
++    return r << 16 | g << 8 | bl;
++}
++
+ static int eyes(struct scene *s, int m, float dt)
+ {
+     float w = s->w, h = s->h, t = (float)(s->now % 600000);
+-    float ew = 1, lh = 1, rh = 1, gx = 0, gy = 0, mouth = 0, k = 1; uint32_t col = 0xDCEBFF;
++    float ew = 1, lh = 1, rh = 1, gx = 0, gy = 0, k = 1; uint32_t col = 0xDCEBFF;
++    float mouth = 0, mw_t = 0.5f, mh_t = 0, ma_t = 0;
++    float power = clampf(s->face.power / 100.0f, 0.0f, 1.0f);
+     int blinks = 1, moving = 0;
+     float lv = s->level / 100.0f;
+     switch (m) {
+     case M_LISTEN: ew = 1.06f; lh = rh = 1.1f + 0.15f * lv; col = CYAN; break;
+-    case M_THINK: lh = 0.72f; gx = 0.035f + 0.03f * sinf(t * 6.2832f / 1600); gy = -0.07f; col = 0x8FDCFF; moving = 1; break;
+-    case M_TALK: lh = rh = 0.92f; mouth = 1; col = 0xD8F4FF; break;
++    case M_THINK: lh = 0.72f - 0.06f * power; gx = 0.035f + 0.03f * power * sinf(t * 6.2832f / 1600); gy = -0.07f * (0.75f + 0.35f * power); col = 0x8FDCFF; moving = 1; break;
++    case M_TALK: lh = rh = 0.92f; mouth = 1; gy = -0.012f * power * lv; col = mixc(0xD8F4FF, 0xEAF9FF, power * lv); break;
+     case M_TIMER: ew = 1.08f; lh = rh = 1.15f; gy = -0.02f + 0.025f * fabsf(sinf(t * 3.1416f / 400)); col = 0xFFA51E; moving = 1; break;
+     case M_ERROR: lh = rh = 0.5f; gy = 0.03f; col = 0xFF4D4D; break;
+     case M_MUTE: lh = rh = 0.07f; col = RED; k = 0.8f; blinks = 0; break;
+     case M_DND: lh = rh = 0.07f; gy = 0.04f; col = VIOLET; k = 0.55f; blinks = 0; break;
++    case M_CURIOUS: {                       /* curious glance: eyes lean to one side, one eye a little wider */
++        long long e = s->now - s->pat[P_K_CURIOUS].at;
++        float a = clampf(e / 180.0f, 0.25f, 1.0f);
++        gx = (0.06f + 0.035f * power) * a;
++        gy = -0.025f * (0.6f + 0.4f * power);
++        lh = 1.03f; rh = 0.94f; col = 0xB9F2FF; moving = 1; break;
++    }
++    case M_DELIGHT:                         /* delighted squint and a small smile */
++        lh = rh = 0.48f - 0.14f * power; gy = -0.015f * (0.6f + 0.4f * power);
++        col = 0xFFD36E; mw_t = 0.82f + 0.16f * power; mh_t = 0.14f + 0.06f * power; ma_t = 0.9f; moving = 1; break;
++    case M_SURPRISE:                        /* brief wide-eyed surprise with a small round mouth */
++        ew = 1.10f + 0.04f * power; lh = rh = 1.22f + 0.08f * power; gy = -0.015f * (0.6f + 0.4f * power);
++        col = 0xFFF2B0; mw_t = 0.36f; mh_t = 0.30f + 0.08f * power; ma_t = 0.95f; moving = 1; break;
++    case M_PLAYFUL:                         /* playful wink and smirk */
++        lh = 0.16f; rh = 1.02f; gy = -0.015f; gx = 0.025f * sinf(t * 6.2832f / 1200) * power;
++        col = 0xFFA9D6; mw_t = 0.78f; mh_t = 0.12f + 0.04f * power; ma_t = 0.9f; moving = 1; break;
++    case M_SLEEPY:                          /* sleepy idle: drooping lids, slower look */
++        lh = rh = 0.48f; gy = 0.035f; col = 0xAFC4E6; k = 0.85f; moving = 1; break;
+     case M_CALL_IN: col = GREEN; gy = -0.02f + 0.02f * fabsf(sinf(t * 3.1416f / 650)); moving = 1; break;
+     case M_CALL_OUT: col = GREEN; gx = 0.05f * sinf(t * 6.2832f / 1800); moving = 1; break;
+     case M_CALL: col = GREEN; break;
+@@ -175,12 +214,37 @@
+     if (m == M_IDLE || m == M_SETUP) {                          /* glancing about now and then */
+         if (s->now >= s->face.sacc_at) {
+             int centre = frand(s) < 0.35f;
+-            s->face.sgx = centre ? 0 : (frand(s) - 0.5f) * 0.14f; s->face.sgy = centre ? 0 : (frand(s) - 0.5f) * 0.1f;
++            float amp = 0.65f + 0.62f * power;                  /* intensity scales the range, not the blink */
++            s->face.sgx = centre ? 0 : (frand(s) - 0.5f) * 0.14f * amp;
++            s->face.sgy = centre ? 0 : (frand(s) - 0.5f) * 0.1f * amp;
+             s->face.sacc_at = s->now + (m == M_SETUP ? 900 : 1800) + (long long)(frand(s) * (m == M_SETUP ? 1200 : 4200));
+         }
+         gx += s->face.sgx; gy += s->face.sgy;
++        if (m == M_IDLE) {                                      /* sleepy idle after 30 s without activity */
++            float sl = clampf((s->now - s->active_at - 30000) / 45000.0f, 0.0f, 1.0f);
++            if (sl > 0) {
++                float droop = 0.42f * sl * (0.65f + 0.35f * power);
++                lh = rh = 1.0f - droop;
++                gy += 0.025f * sl;
++                col = mixc(col, 0xB7C9E8, sl);
++                k = 1.0f - 0.15f * sl;
++                if (sl < 1.0f) moving = 1;
++                if (s->face.yawn_at < s->active_at + 45000) s->face.yawn_at = s->active_at + 45000;
++                if (sl > 0.35f && s->now >= s->face.yawn_at) {
++                    s->face.yawn_until = s->now + 1600;
++                    s->face.yawn_at = s->now + 18000 + (long long)(frand(s) * 8000);
++                }
++                if (s->now < s->face.yawn_until) {              /* a slow yawn, mouth opening and closing */
++                    float yp = clampf(1.0f - fabsf((float)(s->now - (s->face.yawn_until - 800)) / 800.0f), 0.0f, 1.0f);
++                    mw_t = 0.42f; mh_t = 0.16f + 0.22f * yp * power; ma_t = 0.85f * yp;
++                    moving = 1;
++                }
++            } else {
++                s->face.yawn_until = 0;
++            }
++        }
+     }
+-    if (s->face.poke_at && s->now - s->face.poke_at < POKE_MS) { /* touched: a squinting smile towards the finger */
++    if (s->face.poke_at && s->now - s->face.poke_at < POKE_MS) { /* touched: a squinting smile towards the finger (unchanged) */
+         lh = rh = 0.5f; gy -= 0.02f; gx = s->face.pokex; moving = 1;
+     }
+     float bl = 1;
+@@ -190,9 +254,10 @@
+         if (b >= 0 && b < 180) { bl = b < 70 ? 1 - b / 70.0f : (b - 70) / 110.0f; bl = clampf(bl, 0.06f, 1); moving = 1; }
+     }
+     struct face *f = &s->face;
++    if (mouth) { mw_t = 0.7f + 0.6f * lv; mh_t = 0.15f + lv; ma_t = 1.0f; }
+     f->ew.t = ew; f->lh.t = lh * bl; f->rh.t = rh * bl; f->gx.t = gx; f->gy.t = gy;
+     f->cr.t = (col >> 16 & 255); f->cg.t = (col >> 8 & 255); f->cb.t = (col & 255); f->br.t = k;
+-    f->mw.t = mouth ? 0.7f + 0.6f * lv : 0.5f; f->mh.t = mouth ? 0.15f + lv : 0; f->ma.t = mouth;
++    f->mw.t = mw_t; f->mh.t = mh_t; f->ma.t = ma_t;
+     moving |= ease(&f->ew, dt, 90) | ease(&f->lh, dt, bl < 1 ? 20 : 70) | ease(&f->rh, dt, bl < 1 ? 20 : 70);
+     moving |= ease(&f->gx, dt, 70) | ease(&f->gy, dt, 70) | ease(&f->br, dt, 200);
+     moving |= ease(&f->cr, dt, 120) | ease(&f->cg, dt, 120) | ease(&f->cb, dt, 120);
+@@ -347,10 +412,15 @@
+     return 1;
+ }
+ 
++void face_set_intensity(struct scene *s, int pct)
++{
++    s->face.power = (int)clampf((float)pct, 0.0f, 100.0f);
++}
++
+ void face_init(struct scene *s, long long now)
+ {
+     struct face *f = &s->face;
+-    f->blink_at = now + 2000; f->sacc_at = now + 1500;
++    f->blink_at = now + 2000; f->sacc_at = now + 1500; f->power = 60; f->yawn_at = now + 45000; f->yawn_until = 0;
+     f->ew.v = f->lh.v = f->rh.v = f->br.v = 1; f->mw.v = 0.5f;
+     f->cr.v = 0xDC; f->cg.v = 0xEB; f->cb.v = 0xFF;
+ }
+--- a/src/ui/ui.h
++++ b/src/ui/ui.h
+@@ -123,7 +123,7 @@
+     struct ui_image party_qr; char party_qr_for[520]; int party_qr_px, party_qr_bad; long long party_ask_at;
+ };
+ 
+-struct face { struct anim ew, lh, rh, gx, gy, mw, mh, ma, cr, cg, cb, br; long long blink_at, sacc_at, poke_at; float sgx, sgy, pokex; };
++struct face { struct anim ew, lh, rh, gx, gy, mw, mh, ma, cr, cg, cb, br; long long blink_at, sacc_at, poke_at; long long yawn_at, yawn_until; int power; float sgx, sgy, pokex; };
+ /* pos 0 closed .. 1 open, t where it goes; pulling: a finger has it (grab: where on it); from_app: pulled over an app
+  * (from), the picture of it under the drawer */
+ struct drawer { float pos, t, grab, vy; long long ty; int pulling, from_app, go; char from[96], go_pkg[96];
+@@ -292,6 +292,7 @@
+ int  face_saver(struct scene *s);      /* the clock shows (the screen saver), over the face */
+ long long face_saver_at(struct scene *s);   /* when it would, nothing happening; 0 never */
+ void face_init(struct scene *s, long long now);
++void face_set_intensity(struct scene *s, int pct);   /* prototype: 0..100, default 60 */
+ void face_pattern(struct scene *s, int p, int on, long long ago);
+ int  pat_find(const char *name);
+ 
+--- a/tools/uishot.c
++++ b/tools/uishot.c
+@@ -7,6 +7,7 @@
+  *       and Roboto-Bold.ttf, or any two TTFs named so); 960 470 10 by default (the Echo Show 5)
+  */
+ #include "../src/ui/scene.h"
++#include "../src/ui/ui.h"   /* prototype snapshots: struct scene access */
+ #include <ft2build.h>
+ #include FT_FREETYPE_H
+ #include <math.h>
+@@ -176,6 +177,8 @@
+ static void t_launch(void *ctx, const char *pkg, const char *cls) { (void)ctx; (void)pkg; (void)cls; }
+ static void t_back(void *ctx) { (void)ctx; }
+ static int t_sleep(void *ctx) { (void)ctx; return 1; }
++#define SNAP(name) do { sc->face.blink_at = now + 6000; run(180); png(name); } while (0)
++
+ static const struct ui_platform plat = { t_text, t_launch, t_back, t_send, t_apps, t_image, t_shot, t_sleep, t_measure };
+ 
+ /* ---------------------------------------------------------------- frames and pictures */
+@@ -293,6 +296,19 @@
+     scene_top(sc, UI_HOME_PKG, now);
+     line("name Echo Show 5 fdd111"); line("home -"); line("web http://192.168.1.40:28931"); line("ev 40");
+     run(500); png("face");
++    /* Kayock Show expression prototype snapshots (offline only). */
++    line("p+ kayock-curious 0"); run(520); SNAP("expr_curious"); line("p- kayock-curious");
++    face_set_intensity(sc, 20); line("p+ kayock-curious 0"); run(520); SNAP("expr_curious_low"); line("p- kayock-curious");
++    face_set_intensity(sc, 100); line("p+ kayock-curious 0"); run(520); SNAP("expr_curious_high"); line("p- kayock-curious");
++    face_set_intensity(sc, 60);
++    line("p+ kayock-delight 0"); run(420); SNAP("expr_delight"); line("p- kayock-delight");
++    line("p+ kayock-surprise 0"); run(280); SNAP("expr_surprise"); line("p- kayock-surprise");
++    line("p+ kayock-playful 0"); run(360); SNAP("expr_playful"); line("p- kayock-playful");
++    line("p+ active-thinking 0"); run(520); SNAP("expr_thinking"); line("p- active-thinking");
++    line("lv 72"); line("p+ active-talking 0"); run(480); SNAP("expr_speaking"); line("p- active-talking"); line("lv 0");
++    tap((int)(W * 0.34f), (int)(H * 0.43f)); run(180); SNAP("expr_poke_follow"); run(1200);
++    line("ck 0 0"); sc->active_at = now - 70000; run(700); SNAP("expr_sleepy_idle"); line("ck 0 5");
++    printf("uishot expr: ok\n"); scene_free(sc); free(fb); return 0;
+     /* the screen saver (ck): the clock once a minute (here) passed with nothing happening; mic off (a minute again:
+      * the change counts); 12-hour; a request brings the face */
+     line("ck 1 1"); run(61000); png("clock");

@@ -1,0 +1,31 @@
+{
+  "bind_host": "127.0.0.1",
+  "bind_port": 8788,
+  "portable_stt": {
+    "url": "http://127.0.0.1:8780/v1/audio/transcriptions",
+    "health_url": "http://127.0.0.1:8780/health",
+    "route": "direct",
+    "require_token": true,
+    "forward_prompt": false,
+    "token_env": "PORTABLE_STT_TOKEN",
+    "token_file": "/etc/kayock-show/portable-stt-token",
+    "verify_tls": true,
+    "timeout_s": 120
+  },
+  "bryce": {
+    "alias": "bryce-als",
+    "primary_url": "http://127.0.0.1:11435/v1/chat/completions",
+    "primary_model": "your-local-chat-model",
+    "fallback_url": null,
+    "fallback_model": null,
+    "timeout_s": 120
+  },
+  "kayock_voice": {
+    "alias": "kayock-voice",
+    "url": "http://127.0.0.1:8768/v1/audio/speech",
+    "model": "tts-1",
+    "voice": "eve",
+    "timeout_s": 120
+  },
+  "stt_alias": "portable-stt"
+}

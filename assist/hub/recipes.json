@@ -1,0 +1,70 @@
+{
+  "recipes": [
+    {
+      "id": "sheet_pan_chicken",
+      "title": "Sheet Pan Chicken and Vegetables",
+      "servings": 4,
+      "total_minutes": 40,
+      "ingredients": [
+        "4 chicken thighs",
+        "1 lb baby potatoes, halved",
+        "2 cups broccoli florets",
+        "2 tbsp olive oil",
+        "1 tsp salt",
+        "1/2 tsp black pepper",
+        "1 tsp paprika"
+      ],
+      "steps": [
+        {"text": "Heat oven to 425 F. Line a sheet pan with parchment.", "timer_seconds": 0},
+        {"text": "Toss potatoes with half the oil, salt and pepper. Spread on the pan.", "timer_seconds": 0},
+        {"text": "Roast potatoes for 15 minutes.", "timer_seconds": 900},
+        {"text": "Coat chicken with remaining oil and paprika. Add chicken and broccoli to the pan.", "timer_seconds": 0},
+        {"text": "Roast for 22 to 25 minutes, until chicken reaches 165 F.", "timer_seconds": 1320},
+        {"text": "Rest 5 minutes, then serve.", "timer_seconds": 300}
+      ]
+    },
+    {
+      "id": "pasta_marinara",
+      "title": "Simple Pasta and Marinara",
+      "servings": 4,
+      "total_minutes": 25,
+      "ingredients": [
+        "12 oz pasta",
+        "1 tbsp olive oil",
+        "2 cloves garlic, minced",
+        "24 oz marinara sauce",
+        "1/2 tsp salt",
+        "Grated parmesan to taste"
+      ],
+      "steps": [
+        {"text": "Bring a large pot of salted water to a boil.", "timer_seconds": 0},
+        {"text": "Add pasta and cook until al dente.", "timer_seconds": 540},
+        {"text": "Warm olive oil in a pan and cook garlic for 30 seconds.", "timer_seconds": 30},
+        {"text": "Add marinara and simmer gently.", "timer_seconds": 480},
+        {"text": "Drain pasta, toss with sauce and finish with parmesan.", "timer_seconds": 0}
+      ]
+    },
+    {
+      "id": "pancakes",
+      "title": "Everyday Pancakes",
+      "servings": 4,
+      "total_minutes": 25,
+      "ingredients": [
+        "1 1/2 cups flour",
+        "2 tbsp sugar",
+        "2 tsp baking powder",
+        "1/2 tsp salt",
+        "1 1/4 cups milk",
+        "1 egg",
+        "3 tbsp melted butter"
+      ],
+      "steps": [
+        {"text": "Whisk flour, sugar, baking powder and salt in a bowl.", "timer_seconds": 0},
+        {"text": "Add milk, egg and melted butter. Stir until just combined.", "timer_seconds": 0},
+        {"text": "Heat a lightly oiled pan over medium heat.", "timer_seconds": 0},
+        {"text": "Pour 1/4 cup batter per pancake and cook until bubbles form, then flip.", "timer_seconds": 120},
+        {"text": "Cook the other side for 1 to 2 minutes and keep warm.", "timer_seconds": 90}
+      ]
+    }
+  ]
+}

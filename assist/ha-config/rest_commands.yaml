@@ -1,0 +1,82 @@
+# Local-only REST commands used by exact sentence triggers in automations.yaml.
+# The hub returns plain text. Loopback assumes Home Assistant and the hub run
+# on the same host; use the hub LAN address if they run on separate hosts.
+# No HA token is sent to the hub here. Query commands are read-only; profile,
+# quiet-hours and intensity commands change only local Kayock personality state.
+kayock_voice_weather:
+  url: "http://127.0.0.1:8098/api/voice/weather"
+  method: GET
+  timeout: 15
+
+kayock_voice_lab:
+  url: "http://127.0.0.1:8098/api/voice/lab"
+  method: GET
+  timeout: 15
+
+kayock_voice_device:
+  url: "http://127.0.0.1:8098/api/voice/device"
+  method: GET
+  timeout: 15
+
+# id is a fixed routine id supplied by an automation (good_morning, dinner_time,
+# bedtime). It is never taken from free-form speech.
+kayock_voice_routine:
+  url: "http://127.0.0.1:8098/api/voice/routine/{{ id }}"
+  method: GET
+  timeout: 20
+
+# id is a fixed family message id supplied by an automation, never free-form text.
+kayock_voice_announce:
+  url: "http://127.0.0.1:8098/api/voice/announce/{{ id }}"
+  method: GET
+  timeout: 15
+
+kayock_voice_greeting:
+  url: "http://127.0.0.1:8098/api/voice/greeting"
+  method: GET
+  timeout: 15
+
+kayock_voice_timers:
+  url: "http://127.0.0.1:8098/api/voice/timers"
+  method: GET
+  timeout: 15
+
+kayock_voice_reminders:
+  url: "http://127.0.0.1:8098/api/voice/reminders"
+  method: GET
+  timeout: 15
+
+kayock_voice_grocery:
+  url: "http://127.0.0.1:8098/api/voice/grocery"
+  method: GET
+  timeout: 15
+
+kayock_voice_personality_status:
+  url: "http://127.0.0.1:8098/api/voice/personality_status"
+  method: GET
+  timeout: 15
+
+# id is a fixed profile from an automation: default, cooking, desk, bedtime or
+# conversation. It is never taken from free-form speech.
+kayock_voice_profile:
+  url: "http://127.0.0.1:8098/api/voice/profile/{{ id }}"
+  method: POST
+  timeout: 15
+
+# id is a fixed on/off value from an automation, never free-form speech.
+kayock_voice_power:
+  url: "http://127.0.0.1:8098/api/voice/personality_power/{{ id }}"
+  method: POST
+  timeout: 15
+
+# id is a fixed on/off value from an automation, never free-form speech.
+kayock_voice_quiet_hours:
+  url: "http://127.0.0.1:8098/api/voice/quiet_hours/{{ id }}"
+  method: POST
+  timeout: 15
+
+# id is a fixed low/medium/high value from an automation, never free-form speech.
+kayock_voice_intensity:
+  url: "http://127.0.0.1:8098/api/voice/intensity/{{ id }}"
+  method: POST
+  timeout: 15

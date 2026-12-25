@@ -1,0 +1,35 @@
+# Home Assistant configuration template for Kayock Show.
+# Copy this directory's YAML templates into your Home Assistant config directory.
+# Edit every placeholder before starting Home Assistant. Never commit real
+# tokens, passwords, hostnames, live IP addresses or private identifiers.
+
+homeassistant:
+  name: "Kayock Show Home"
+  # Example timezone; change to your local IANA timezone.
+  time_zone: "America/Denver"
+  unit_system: us_customary
+  temperature_unit: F
+  country: US
+
+http:
+  # Replace 192.0.2.10 with the LAN address of your Home Assistant host so the
+  # Echo can reach it. Use 0.0.0.0 only on a trusted, firewalled LAN; never
+  # expose Home Assistant to the internet.
+  server_host: 192.0.2.10
+  server_port: 8123
+
+frontend:
+config:
+api:
+websocket_api:
+assist_pipeline:
+conversation:
+intent:
+stt:
+tts:
+
+# Kayock local voice triggers and REST commands (LAN only; no cloud).
+# The LiteLLM, ESPHome and TTS integrations are configured in the Home Assistant UI;
+# see docs/installation.md.
+automation: !include automations.yaml
+rest_command: !include rest_commands.yaml

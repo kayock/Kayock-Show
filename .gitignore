@@ -1,0 +1,47 @@
+# Local runtime configuration and state (never commit secrets or user data)
+assist/config.json
+assist/personality_state.json
+assist/personality_state.json.tmp
+assist/hub/config.json
+assist/hub/state.json
+assist/hub/radar_cache.gif
+secrets/
+*.token
+*.key
+*.pem
+*.crt
+*.p12
+*.pfx
+*.env
+.env*
+
+# Home Assistant runtime state and generated media
+assist/ha-config/.storage/
+assist/ha-config/tts/
+assist/ha-config/*.log*
+assist/ha-config/.HA_VERSION
+assist/ha-config/.ha_run.lock
+
+# Backups, logs, caches and virtual environments
+backups/
+logs/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Firmware, binaries, models, audio and archives are out of scope
+*.bin
+*.img
+*.apk
+*.zip
+*.so
+*.dex
+*.onnx
+*.gguf
+*.wav
+*.mp3
+*.ogg
+*.flac
+*.m4a

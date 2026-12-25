@@ -1,0 +1,477 @@
+# Exact local sentence triggers for Kayock Show.
+# HA checks conversation triggers before the conversation agent, so these
+# commands bypass the chat model. Each action sets a short spoken reply. Nothing here
+# exposes entities to the language model; only the Echo light ring and fixed
+# local information/messages are addressed.
+
+- id: kayock_local_time
+  alias: "Kayock voice: local time and date"
+  description: "Local clock answer without the chat model."
+  mode: single
+  triggers:
+    - trigger: conversation
+      id: time
+      command:
+        - "what time is it"
+        - "what is the time"
+        - "tell me the time"
+        - "what time is it now"
+    - trigger: conversation
+      id: date
+      command:
+        - "what is the date"
+        - "what day is it"
+        - "what is the date today"
+  actions:
+    - set_conversation_response: >-
+        {% if trigger.id == 'date' %}
+        Today is {{ now().strftime('%A, %B %-d, %Y') }}.
+        {% else %}
+        It is {{ now().strftime('%-I:%M %p') }} on {{ now().strftime('%A, %B %-d') }}.
+        {% endif %}
+
+- id: kayock_routine_good_morning
+  alias: "Kayock voice: good morning routine (opt-in)"
+  description: "Opt-in enforced by the local hub; bypasses the chat model."
+  mode: single
+  triggers:
+    - trigger: conversation
+      command:
+        - "good morning"
+        - "start good morning"
+        - "computer good morning"
+        - "hey computer good morning"
+  actions:
+    - action: rest_command.kayock_voice_routine
+      data:
+        id: good_morning
+      response_variable: hub_reply
+    - set_conversation_response: "{{ hub_reply.content | trim }}"
+
+- id: kayock_routine_dinner_time
+  alias: "Kayock voice: dinner time routine (opt-in)"
+  description: "Opt-in enforced by the local hub; bypasses the chat model."
+  mode: single
+  triggers:
+    - trigger: conversation
+      command:
+        - "dinner time"
+        - "start dinner time"
+        - "computer dinner time"
+        - "hey computer dinner time"
+  actions:
+    - action: rest_command.kayock_voice_routine
+      data:
+        id: dinner_time
+      response_variable: hub_reply
+    - set_conversation_response: "{{ hub_reply.content | trim }}"
+
+- id: kayock_routine_bedtime
+  alias: "Kayock voice: bedtime routine (opt-in)"
+  description: "Opt-in enforced by the local hub; bypasses the chat model."
+  mode: single
+  triggers:
+    - trigger: conversation
+      command:
+        - "bedtime"
+        - "start bedtime"
+        - "computer bedtime"
+        - "hey computer bedtime"
+        - "time for bed"
+  actions:
+    - action: rest_command.kayock_voice_routine
+      data:
+        id: bedtime
+      response_variable: hub_reply
+    - set_conversation_response: "{{ hub_reply.content | trim }}"
+
+- id: kayock_local_weather
+  alias: "Kayock voice: local weather"
+  description: "Local forecast from hub (Open-Meteo API via the hub), bypasses the chat model."
+  mode: single
+  triggers:
+    - trigger: conversation
+      command:
+        - "what is the weather"
+        - "how is the weather"
+        - "weather"
+        - "weather report"
+        - "what is the forecast"
+        - "forecast"
+  actions:
+    - action: rest_command.kayock_voice_weather
+      response_variable: hub_reply
+    - set_conversation_response: "{{ hub_reply.content | trim }}"
+
+- id: kayock_local_lab_health
+  alias: "Kayock voice: lab health"
+  description: "Summarized Fleet Monitor health without private data; bypasses the chat model."
+  mode: single
+  triggers:
+    - trigger: conversation
+      command:
+        - "lab health"
+        - "how is the lab"
+        - "lab status"
+        - "system status"
+        - "how are the lab systems"
+  actions:
+    - action: rest_command.kayock_voice_lab
+      response_variable: hub_reply
+    - set_conversation_response: "{{ hub_reply.content | trim }}"
+
+- id: kayock_local_device_status
+  alias: "Kayock voice: Kayock Show status"
+  description: "Allowlisted Echo status only; bypasses the chat model."
+  mode: single
+  triggers:
+    - trigger: conversation
+      command:
+        - "kayock show status"
+        - "assistant status"
+        - "device status"
+        - "how is kayock show"
+        - "satellite status"
+  actions:
+    - action: rest_command.kayock_voice_device
+      response_variable: hub_reply
+    - set_conversation_response: "{{ hub_reply.content | trim }}"
+
+- id: kayock_voice_family_announcements
+  alias: "Kayock voice: fixed family announcements"
+  description: "Speaks only fixed, approved family messages; no free-form model text."
+  mode: single
+  triggers:
+    - trigger: conversation
+      id: dinner_ready
+      command:
+        - "announce dinner is ready"
+        - "tell everyone dinner is ready"
+        - "dinner is ready"
+    - trigger: conversation
+      id: come_kitchen
+      command:
+        - "announce come to the kitchen"
+        - "come to the kitchen"
+        - "tell everyone to come to the kitchen"
+    - trigger: conversation
+      id: time_to_go
+      command:
+        - "announce time to go"
+        - "time to go"
+        - "tell everyone it is time to go"
+    - trigger: conversation
+      id: all_hands
+      command:
+        - "announce all hands"
+        - "all hands"
+        - "everyone come to the main room"
+  actions:
+    - action: rest_command.kayock_voice_announce
+      data:
+        id: "{{ trigger.id }}"
+      response_variable: hub_reply
+    - set_conversation_response: "{{ hub_reply.content | trim }}"
+
+- id: kayock_voice_echo_light_ring
+  alias: "Kayock voice: Echo light ring"
+  description: "Controls only the Echo Show light ring; no other light or plug exists."
+  mode: single
+  triggers:
+    - trigger: conversation
+      id: "on"
+      command:
+        - "turn on the echo light"
+        - "turn on the light ring"
+        - "turn on echo light ring"
+        - "echo light on"
+        - "light ring on"
+    - trigger: conversation
+      id: "off"
+      command:
+        - "turn off the echo light"
+        - "turn off the light ring"
+        - "turn off echo light ring"
+        - "echo light off"
+        - "light ring off"
+  actions:
+    - choose:
+        - conditions:
+            - condition: trigger
+              id: "on"
+          sequence:
+            - action: light.turn_on
+              target:
+                entity_id: light.echo_show_5_light_ring
+            - set_conversation_response: "Echo light ring on."
+        - conditions:
+            - condition: trigger
+              id: "off"
+          sequence:
+            - action: light.turn_off
+              target:
+                entity_id: light.echo_show_5_light_ring
+            - set_conversation_response: "Echo light ring off."
+
+- id: kayock_voice_greeting
+  alias: "Kayock voice: signature greeting"
+  description: "Local signature greeting with profile-aware tone; no chat-model call."
+  mode: single
+  triggers:
+    - trigger: conversation
+      command:
+        - "hello"
+        - "hi"
+        - "hello there"
+        - "hi there"
+        - "greetings"
+        - "hello computer"
+        - "hi computer"
+        - "greetings computer"
+        - "hello kayock"
+        - "hey kayock"
+  actions:
+    - action: rest_command.kayock_voice_greeting
+      response_variable: hub_reply
+    - set_conversation_response: "{{ hub_reply.content | trim }}"
+
+- id: kayock_voice_stop
+  alias: "Kayock voice: stop commands"
+  description: "Stops current Echo speech and answers silently; bypasses the chat model."
+  mode: single
+  triggers:
+    - trigger: conversation
+      command:
+        - "stop"
+        - "stop talking"
+        - "stop speaking"
+        - "be quiet"
+        - "quiet"
+        - "silence"
+        - "hush"
+        - "cancel speech"
+        - "shut up"
+  actions:
+    - action: media_player.media_stop
+      target:
+        entity_id: media_player.echo_show_5_media_player
+      continue_on_error: true
+    - set_conversation_response: ""
+
+- id: kayock_voice_personality_profile
+  alias: "Kayock voice: opt-in personality profiles"
+  description: "Selects a local opt-in profile or returns to default; bypasses the chat model."
+  mode: single
+  triggers:
+    - trigger: conversation
+      id: cooking
+      command:
+        - "cooking mode"
+        - "start cooking mode"
+        - "computer cooking mode"
+        - "hey computer cooking mode"
+        - "cooking profile"
+        - "sous chef mode"
+    - trigger: conversation
+      id: desk
+      command:
+        - "desk mode"
+        - "start desk mode"
+        - "computer desk mode"
+        - "hey computer desk mode"
+        - "desk profile"
+        - "focus mode"
+    - trigger: conversation
+      id: bedtime
+      command:
+        - "bedtime mode"
+        - "start bedtime mode"
+        - "computer bedtime mode"
+        - "hey computer bedtime mode"
+        - "bedtime profile"
+        - "wind down mode"
+    - trigger: conversation
+      id: conversation
+      command:
+        - "conversation mode"
+        - "start conversation mode"
+        - "computer conversation mode"
+        - "hey computer conversation mode"
+        - "conversation profile"
+        - "chat mode"
+    - trigger: conversation
+      id: default
+      command:
+        - "normal mode"
+        - "default mode"
+        - "computer normal mode"
+        - "hey computer normal mode"
+        - "stop cooking mode"
+        - "stop desk mode"
+        - "stop bedtime mode"
+        - "stop conversation mode"
+        - "stop personality mode"
+        - "leave cooking mode"
+        - "leave desk mode"
+        - "leave bedtime mode"
+        - "leave conversation mode"
+  actions:
+    - action: rest_command.kayock_voice_profile
+      data:
+        id: "{{ trigger.id }}"
+      response_variable: hub_reply
+    - set_conversation_response: "{{ hub_reply.content | trim }}"
+
+- id: kayock_voice_personality_power
+  alias: "Kayock voice: personality on or off"
+  description: "User choice to turn the local personality off or back on."
+  mode: single
+  triggers:
+    - trigger: conversation
+      id: "off"
+      command:
+        - "personality off"
+        - "turn off personality"
+        - "computer personality off"
+        - "hey computer personality off"
+        - "plain mode"
+        - "stop personality"
+    - trigger: conversation
+      id: "on"
+      command:
+        - "personality on"
+        - "turn on personality"
+        - "computer personality on"
+        - "hey computer personality on"
+        - "personality back on"
+  actions:
+    - action: rest_command.kayock_voice_power
+      data:
+        id: "{{ trigger.id }}"
+      response_variable: hub_reply
+    - set_conversation_response: "{{ hub_reply.content | trim }}"
+
+- id: kayock_voice_quiet_hours
+  alias: "Kayock voice: quiet hours on or off"
+  description: "Toggles quiet hours locally; timers and reminders still ring."
+  mode: single
+  triggers:
+    - trigger: conversation
+      id: "on"
+      command:
+        - "quiet hours on"
+        - "turn on quiet hours"
+        - "computer quiet hours on"
+        - "hey computer quiet hours on"
+    - trigger: conversation
+      id: "off"
+      command:
+        - "quiet hours off"
+        - "turn off quiet hours"
+        - "computer quiet hours off"
+        - "hey computer quiet hours off"
+  actions:
+    - action: rest_command.kayock_voice_quiet_hours
+      data:
+        id: "{{ trigger.id }}"
+      response_variable: hub_reply
+    - set_conversation_response: "{{ hub_reply.content | trim }}"
+
+- id: kayock_voice_personality_intensity
+  alias: "Kayock voice: personality intensity"
+  description: "Sets low, medium or high expression intensity locally."
+  mode: single
+  triggers:
+    - trigger: conversation
+      id: low
+      command:
+        - "personality intensity low"
+        - "expression intensity low"
+        - "set personality low"
+    - trigger: conversation
+      id: medium
+      command:
+        - "personality intensity medium"
+        - "expression intensity medium"
+        - "set personality medium"
+    - trigger: conversation
+      id: high
+      command:
+        - "personality intensity high"
+        - "expression intensity high"
+        - "set personality high"
+  actions:
+    - action: rest_command.kayock_voice_intensity
+      data:
+        id: "{{ trigger.id }}"
+      response_variable: hub_reply
+    - set_conversation_response: "{{ hub_reply.content | trim }}"
+
+- id: kayock_voice_personality_status
+  alias: "Kayock voice: personality status"
+  description: "Reports active profile, intensity and quiet hours; bypasses the chat model."
+  mode: single
+  triggers:
+    - trigger: conversation
+      command:
+        - "personality status"
+        - "personality settings"
+        - "what mode are you in"
+        - "which mode are you in"
+        - "quiet hours status"
+        - "expression intensity"
+  actions:
+    - action: rest_command.kayock_voice_personality_status
+      response_variable: hub_reply
+    - set_conversation_response: "{{ hub_reply.content | trim }}"
+
+- id: kayock_voice_timers
+  alias: "Kayock voice: local timers summary"
+  description: "Reads local hub timers without the chat model."
+  mode: single
+  triggers:
+    - trigger: conversation
+      command:
+        - "what timers are running"
+        - "any timers running"
+        - "list timers"
+        - "timer status"
+        - "what timers do I have"
+  actions:
+    - action: rest_command.kayock_voice_timers
+      response_variable: hub_reply
+    - set_conversation_response: "{{ hub_reply.content | trim }}"
+
+- id: kayock_voice_reminders
+  alias: "Kayock voice: local reminders summary"
+  description: "Reads local hub reminders without the chat model."
+  mode: single
+  triggers:
+    - trigger: conversation
+      command:
+        - "what reminders do I have"
+        - "any reminders"
+        - "list reminders"
+        - "reminder status"
+        - "upcoming reminders"
+  actions:
+    - action: rest_command.kayock_voice_reminders
+      response_variable: hub_reply
+    - set_conversation_response: "{{ hub_reply.content | trim }}"
+
+- id: kayock_voice_grocery
+  alias: "Kayock voice: local grocery list summary"
+  description: "Reads the local hub grocery list without the chat model."
+  mode: single
+  triggers:
+    - trigger: conversation
+      command:
+        - "what is on the grocery list"
+        - "what is on my grocery list"
+        - "grocery list"
+        - "shopping list"
+        - "what do I need from the store"
+  actions:
+    - action: rest_command.kayock_voice_grocery
+      response_variable: hub_reply
+    - set_conversation_response: "{{ hub_reply.content | trim }}"
