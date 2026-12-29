@@ -251,7 +251,17 @@
         - "hush"
         - "cancel speech"
         - "shut up"
+        - "stop the radio"
+        - "stop radio"
+        - "turn off the radio"
+        - "turn the radio off"
+        - "stop the scanner"
+        - "stop scanner"
+        - "turn off the scanner"
+        - "stop the weather radar"
   actions:
+    - action: rest_command.kayock_voice_stop
+      continue_on_error: true
     - action: media_player.media_stop
       target:
         entity_id: media_player.echo_show_5_media_player
@@ -473,5 +483,165 @@
         - "what do I need from the store"
   actions:
     - action: rest_command.kayock_voice_grocery
+      response_variable: hub_reply
+    - set_conversation_response: "{{ hub_reply.content | trim }}"
+
+- id: kayock_voice_show_settings
+  alias: "Kayock voice: open Show settings"
+  description: "Opens the existing Show settings panel on Engineering Clock standby; local only."
+  mode: single
+  triggers:
+    - trigger: conversation
+      command:
+        - "open settings"
+        - "open the settings"
+        - "show settings"
+        - "show the settings"
+        - "open show settings"
+        - "open the show settings"
+        - "open settings menu"
+        - "open the settings menu"
+        - "show settings menu"
+        - "show the settings menu"
+        - "open menu"
+        - "open the menu"
+  actions:
+    - action: rest_command.kayock_voice_show_settings
+      response_variable: hub_reply
+    - set_conversation_response: "{{ hub_reply.content | trim }}"
+
+- id: kayock_local_sky_radar
+  alias: "Kayock voice: Pueblo radar and weather alerts"
+  description: "Opens and summarizes the Pueblo NWS radar page; bypasses the chat model."
+  mode: single
+  triggers:
+    - trigger: conversation
+      command:
+        - "sky radar"
+        - "radar"
+        - "pueblo radar"
+        - "pueblo weather radar"
+        - "weather radar"
+        - "show weather radar"
+        - "show the weather radar"
+        - "show me the weather radar"
+        - "show me weather radar"
+        - "show me radar"
+        - "show me the radar"
+        - "show radar"
+        - "show the radar"
+        - "open weather radar"
+        - "open the weather radar"
+        - "open radar"
+        - "open the radar"
+        - "display weather radar"
+        - "display radar"
+        - "view weather radar"
+        - "let me see the weather radar"
+        - "let me see the radar"
+        - "show pueblo radar"
+        - "open pueblo radar"
+        - "open pueblo weather radar"
+        - "radar status"
+        - "check the radar"
+        - "is the radar working"
+        - "weather alerts"
+        - "weather warnings"
+        - "storm alerts"
+        - "any weather alerts"
+  actions:
+    - action: rest_command.kayock_voice_radar
+      response_variable: hub_reply
+    - set_conversation_response: "{{ hub_reply.content | trim }}"
+
+- id: kayock_voice_radio
+  alias: "Kayock voice: radio play or open"
+  description: "Routes radio intents to the local radio page or resumes the selected station; never Plex."
+  mode: single
+  triggers:
+    - trigger: conversation
+      id: play
+      command:
+        - "play the radio"
+        - "play radio"
+        - "turn on the radio"
+        - "turn the radio on"
+        - "start the radio"
+        - "resume the radio"
+        - "listen to the radio"
+        - "put on the radio"
+        - "put the radio on"
+        - "play local radio"
+        - "play world radio"
+        - "play internet radio"
+        - "play online radio"
+        - "play the radio stations"
+        - "play radio stations"
+        - "radio"
+    - trigger: conversation
+      id: open
+      command:
+        - "open radio"
+        - "open the radio"
+        - "show radio"
+        - "show the radio"
+        - "open radio page"
+        - "open the radio page"
+        - "show radio page"
+        - "show the radio page"
+        - "radio page"
+        - "radio stations"
+        - "open radio stations"
+        - "show radio stations"
+        - "bring up radio"
+  actions:
+    - action: rest_command.kayock_voice_radio
+      data:
+        action: "{{ trigger.id }}"
+      response_variable: hub_reply
+    - set_conversation_response: "{{ hub_reply.content | trim }}"
+
+- id: kayock_voice_scanner
+  alias: "Kayock voice: public Pueblo-area scanner"
+  description: "Selects a lawful public Pueblo-area scanner feed if directly playable; otherwise says none is available; never Plex."
+  mode: single
+  triggers:
+    - trigger: conversation
+      command:
+        - "play the local radio scanner"
+        - "play local radio scanner"
+        - "play the radio scanner"
+        - "play radio scanner"
+        - "play the local scanner"
+        - "play local scanner"
+        - "play the pueblo scanner"
+        - "play pueblo scanner"
+        - "play the pueblo area scanner"
+        - "play pueblo area scanner"
+        - "play the pueblo area radio scanner"
+        - "play the police scanner"
+        - "play police scanner"
+        - "play the scanner"
+        - "play scanner"
+        - "listen to the scanner"
+        - "listen to the local scanner"
+        - "listen to the local radio scanner"
+        - "open the scanner"
+        - "open scanner"
+        - "open the local scanner"
+        - "open local scanner"
+        - "open the local radio scanner"
+        - "start the local scanner"
+        - "start local scanner"
+        - "start the local radio scanner"
+        - "scanner"
+        - "local scanner"
+        - "radio scanner"
+        - "local radio scanner"
+        - "pueblo scanner"
+        - "pueblo area scanner"
+        - "pueblo police scanner"
+  actions:
+    - action: rest_command.kayock_voice_scanner
       response_variable: hub_reply
     - set_conversation_response: "{{ hub_reply.content | trim }}"

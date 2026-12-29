@@ -22,6 +22,60 @@
   "fleet_cache_seconds": 10,
   "echo_media_player": "media_player.echo_show_5_media_player",
   "echo_tts_entity": "tts.kayock_voice",
+  "radio_browser": {
+    "base_url": "https://de1.api.radio-browser.info/json",
+    "timeout_seconds": 8,
+    "playback_enabled": true,
+    "media_player": "media_player.echo_show_5_media_player",
+    "scanner_feeds": [
+      {
+        "id": "broadcastify-47719-pueblo-county-public-safety",
+        "name": "Pueblo County Public Safety (Broadcastify 47719)",
+        "url": "https://www.broadcastify.com/listen/feed/47719",
+        "page_url": "https://www.broadcastify.com/listen/feed/47719",
+        "direct_stream_url": "",
+        "lawful_public": true,
+        "coverage": ["Pueblo County Sheriff", "Pueblo West Fire", "Pueblo Rural Fire", "Beulah Fire", "Rye Fire", "Edison Fire", "Boone Fire", "West Park Fire", "Red Creek Fire", "ESB Fire/SAR/Dive", "TTC Fire", "Beulah EMS", "Pueblo County mutual aid"],
+        "encrypted_unavailable": ["Pueblo Police Department channels", "Pueblo Fire Department channels", "Pueblo County Sheriff SWAT channel", "Excluded tactical, narcotics, and investigative channels"],
+        "note": "Public Broadcastify feed page verified online. The static audio URL requires a Broadcastify login (HTTP 401), and the page player session requires authentication; no direct unauthenticated audio stream is configured. City of Pueblo Police and Fire are encrypted and unavailable. Some channels are muted during active fire incidents."
+      },
+      {
+        "id": "broadcastify-47703-pueblo-area-interop-fire-airband",
+        "name": "Pueblo Area USFS/BLM Interop Fire Tac & KPUB Airband (Broadcastify 47703)",
+        "url": "https://www.broadcastify.com/listen/feed/47703",
+        "page_url": "https://www.broadcastify.com/listen/feed/47703",
+        "direct_stream_url": "",
+        "lawful_public": true,
+        "coverage": ["USFS/BLM fire operations", "Interoperability tactical fire", "KPUB airport airband"],
+        "encrypted_unavailable": ["Encrypted public-safety channels cannot be decoded"],
+        "note": "Public Broadcastify feed page listing; no direct unauthenticated audio stream configured."
+      },
+      {
+        "id": "broadcastify-60-colorado-state-patrol-pueblo",
+        "name": "Colorado State Patrol - El Paso, Teller, and Pueblo Counties (Broadcastify 60)",
+        "url": "https://www.broadcastify.com/listen/feed/60",
+        "page_url": "https://www.broadcastify.com/listen/feed/60",
+        "direct_stream_url": "",
+        "lawful_public": true,
+        "coverage": ["Colorado State Patrol Districts 2A, 2B, 2C, 2D, 2E", "El Paso, Teller, Pueblo, Huerfano, Park, Fremont and nearby counties"],
+        "encrypted_unavailable": ["Encrypted channels cannot be decoded"],
+        "note": "Public Broadcastify feed page listing; no direct unauthenticated audio stream configured."
+      }
+    ]
+  },
+  "current_info": {
+    "display": {
+      "enabled": true,
+      "kiosk_url": "http://YOUR-KIOSK-HOST:2324",
+      "password_file": "/etc/kayock-show/kiosk-remote-password",
+      "public_url": "http://127.0.0.1:8098",
+      "homepage_url": "http://YOUR-HOMEPAGE-HOST:3002/",
+      "return_timeout_seconds": 45,
+      "hold": true,
+      "show_on_voice": true,
+      "request_timeout_s": 2.5
+    }
+  },
   "announce_timers": true,
   "announce_reminders": true,
   "device_entities": {

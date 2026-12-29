@@ -83,6 +83,68 @@ def parse_audio_command(text: Any) -> dict[str, Any] | None:
     }:
         return {"kind": "show_settings"}
 
+    # ---- Radio, public scanner, and weather radar (never Plex) -----------
+    # These local routes run before weather, generic playback, and audiobook
+    # matching so "play the radio", "play the local radio scanner", and
+    # "show weather radar" cannot fall through to Plex or the chat model.
+    intent_s = re.sub(r"\s+(?:please|now)$", "", s).strip()
+    if not re.search(r"\b(?:audiobook|audio book)\b", intent_s):
+        if (re.search(r"\b(?:weather\s+radar|sky\s+radar|pueblo\s+(?:weather\s+)?radar|radar)\b", intent_s)
+                or re.search(r"\b(?:weather|storm)\s+(?:alerts?|warnings?)\b", intent_s)):
+            return {"kind": "radar"}
+        scanner_verbs = (r"(?:play|open|start|listen\s+to|put\s+on|turn\s+on|turn|switch|show|select|load|launch|resume|bring\s+up|pull\s+up|display)")
+        scanner_feed = r"(?:(?:local|pueblo(?:\s+area)?|public\s+safety|police|fire|radio)\s+)*scanner(?:\s+feed)?"
+        if (re.match(r"^(?:(?:can|could|would|will)\s+you\s+)?" + scanner_verbs
+                    + r"\s+(?:the\s+|my\s+|a\s+|an\s+)?" + scanner_feed
+                    + r"(?:\s+on)?(?:\s+on\s+the\s+(?:show|echo))?$", intent_s)
+                or re.match(r"^(?:(?:the|my|a)\s+)?" + scanner_feed + r"$", intent_s)):
+            return {"kind": "scanner"}
+        radio_verb = r"(play|open|start|resume|listen\s+to|put\s+on|turn\s+on|turn|switch|show|select|launch|bring\s+up|pull\s+up|display)"
+        mr = re.match(r"^(?:(?:can|could|would|will)\s+you\s+)?" + radio_verb
+                      + r"\s+(?:the\s+|my\s+|a\s+|an\s+)?(?:(?:world|internet|online|local|am|fm|public)\s+)*radio"
+                      + r"(?:\s+(?:stations?|browser|page|app|stream))?(?:\s+on)?"
+                      + r"(?:\s+on\s+the\s+(?:show|echo))?$", intent_s)
+        if mr:
+            verb = re.sub(r"\s+", " ", mr.group(1))
+            action = "play" if verb in {"play", "start", "resume", "listen to", "put on", "turn on", "turn", "switch"} else "open"
+            return {"kind": "radio", "action": action}
+        if re.match(r"^(?:(?:the|my)\s+)?(?:(?:world|internet|online|local)\s+)?radio(?:\s+(?:stations?|browser|page|app))?$", intent_s):
+            return {"kind": "radio", "action": "play"}
+        if intent_s in {"open audiobooks", "show audiobooks", "audiobooks page", "open the audiobooks page"}:
+            return {"kind": "show_panel", "target": "audiobooks"}
+        if intent_s in {"open current info", "show current info", "current info page", "open the current info page"}:
+            return {"kind": "show_panel", "target": "current-info"}
+
+    # ---- Categorized local voice guide -----------------------------------
+    if s in {
+        "what can i say", "what can you say", "what can i do", "what can you do",
+        "help", "show help", "voice help", "voice guide", "voice command guide",
+        "show commands", "list commands", "command guide", "show command list",
+        "what commands can i use", "what commands can i say", "what can i ask",
+        "what are your commands", "show me what you can do", "what can you help with",
+    }:
+        return {"kind": "voice_guide", "topic": ""}
+    m = re.match(r"^(?:what can i say|what can you say|what can i do|what can you do|what can i ask|help|show help|voice help|voice guide|command guide|list commands|show commands)\s+(?:about|for|with|on)\s+(.+)$", s)
+    if m:
+        return {"kind": "voice_guide", "topic": m.group(1).strip()}
+
+    # ---- Nightlight controls ---------------------------------------------
+    if s in {"nightlight on", "night light on", "turn on nightlight", "turn on the nightlight",
+             "turn the nightlight on", "start nightlight", "start the nightlight", "nightlight"}:
+        return {"kind": "nightlight", "action": "on"}
+    if s in {"nightlight off", "night light off", "turn off nightlight", "turn off the nightlight",
+             "turn the nightlight off", "stop nightlight", "stop the nightlight", "cancel nightlight"}:
+        return {"kind": "nightlight", "action": "off"}
+    m = re.match(r"^(?:set |turn on )?(?:the )?night\s?light(?: brightness)?(?: to)? (\d{1,3})(?: percent|%)?$", s)
+    if m:
+        return {"kind": "nightlight", "action": "set", "brightness": max(1, min(35, int(m.group(1))))}
+    m = re.match(r"^(?:set )?(?:the )?night\s?light(?: timer)? for (\d{1,3}) (?:minutes?|mins?)$", s)
+    if m:
+        return {"kind": "nightlight", "action": "timer", "minutes": int(m.group(1))}
+    m = re.match(r"^(?:set )?(?:the )?night\s?light timer(?: to)? (\d{1,3}) (?:minutes?|mins?)$", s)
+    if m:
+        return {"kind": "nightlight", "action": "timer", "minutes": int(m.group(1))}
+
     # ---- Stop (highest priority; never waits for an LLM) ----------------
     if s in {
         "stop", "stop talking", "stop speaking", "stop narration", "stop narrating",
@@ -91,6 +153,117 @@ def parse_audio_command(text: Any) -> dict[str, Any] | None:
         "stop my audiobook", "stop the book", "be quiet", "quiet", "silence",
         "hush", "shut up", "cancel", "cancel speech", "cancel narration",
         "turn it off", "turn off the audio", "turn off narration",
+        "stop the radio", "stop radio", "turn off the radio", "turn the radio off",
+        "stop the scanner", "stop scanner", "turn off the scanner", "stop the weather radar",
+    }:
+        return {"kind": "stop"}
+
+    # ---- Plain audiobook controls (active audiobook context) -------------
+    # The native wake helper now pauses playback instead of fully stopping it,
+    # so bare words reach this parser with the listening session and current
+    # candidate context still intact.
+    if s in {"pause", "hold on", "hold it"}:
+        return {"kind": "audiobook_action", "action": "pause", "plain": True}
+    if s in {"resume", "continue", "unpause", "keep going", "continue playing"}:
+        return {"kind": "audiobook_action", "action": "resume", "plain": True}
+    if s in {"next", "skip", "next track", "next chapter please"}:
+        return {"kind": "audiobook_action", "action": "next", "plain": True}
+    if s in {"previous", "back", "last track", "previous track"}:
+        return {"kind": "audiobook_action", "action": "previous", "plain": True}
+    if s in {"progress", "where am i", "where am i now", "playback progress", "reading progress"}:
+        return {"kind": "audiobook_action", "action": "progress", "plain": True}
+
+    # ---- Story commands (before generic "tell me"/"play") ---------------
+    m = re.match(r"^(?:tell me|start|read me)\s+(?:a\s+|an\s+)?(?:new\s+|another\s+|original\s+)?story(?:\s+about\s+(.+))?$", s)
+    if m:
+        return {"kind": "story_start", "topic": (m.group(1) or "").strip()}
+    if s in {"tell me another story", "tell me a story", "tell me an original story", "story mode"}:
+        return {"kind": "story_start", "topic": ""}
+    if s in {"continue the story", "continue my story", "continue story",
+             "what happens next in the story", "keep the story going"}:
+        return {"kind": "story_action", "action": "continue"}
+    if s in {"pause the story", "pause story"}:
+        return {"kind": "story_action", "action": "pause"}
+    if s in {"resume the story", "resume story", "resume my story"}:
+        return {"kind": "story_action", "action": "resume"}
+    if s in {"repeat the story", "repeat the story section", "repeat story section",
+             "read that story part again"}:
+        return {"kind": "story_action", "action": "repeat"}
+    if s in {"story status", "story bookmark", "where did the story leave off"}:
+        return {"kind": "story_action", "action": "status"}
+
+    # ---- Audiobook library ----------------------------------------------
+    if (
+        re.match(r"^(?:listen to|list|show|read|say|tell me|give me|what are|what is)\s+"
+                 r"(?:me\s+)?(?:a\s+|the\s+|of\s+the\s+|all\s+)?(?:my\s+|your\s+|the\s+)?"
+                 r"(?:all\s+(?:of\s+)?(?:my\s+|your\s+|the\s+)?)?(?:audiobooks|books)$", s)
+        or re.match(r"^what (?:audiobooks|books) do i have$", s)
+        or re.match(r"^(?:audiobooks|book) (?:list|library)$", s)
+        or re.match(r"^(?:audiobook|book) library$", s)
+        or s in {"list audio books", "list audiobooks", "list of audiobooks",
+                 "what audiobooks do i have", "what books do i have",
+                 "list my audiobooks", "list my books", "audiobooks", "books"}
+    ):
+        return {"kind": "library"}
+    if s in {"discover audiobooks", "check audiobook library", "check the audiobook library",
+             "check audiobook library status"}:
+        return {"kind": "audiobook_action", "action": "discover"}
+
+    # ---- Audiobook controls ---------------------------------------------
+    if re.match(r"^(?:pause|hold)\s+(?:the\s+|my\s+|this\s+)?audiobooks?$", s) or s in {"audiobook pause", "audiobooks pause", "pause listening"}:
+        return {"kind": "audiobook_action", "action": "pause"}
+    if re.match(r"^(?:resume|continue|unpause)\s+(?:the\s+|my\s+|this\s+)?audiobooks?$", s) or s in {"audiobook resume", "audiobooks resume", "resume listening"}:
+        return {"kind": "audiobook_action", "action": "resume"}
+    if s in {"next chapter", "next audiobook chapter", "skip chapter", "skip to the next chapter", "next book chapter"}:
+        return {"kind": "audiobook_action", "action": "next"}
+    if s in {"previous chapter", "previous audiobook chapter", "last chapter", "go back a chapter", "previous book chapter"}:
+        return {"kind": "audiobook_action", "action": "previous"}
+    m = re.match(r"^(?:go to |jump to |play |open )?(?:the )?chapter\s+([a-z0-9]+)$", s)
+    if m and _number(m.group(1)) is not None:
+        return {"kind": "chapter", "number": _number(m.group(1))}
+    if (s in {"audiobook progress", "audiobook bookmark", "where am i in my audiobook",
+              "where am i in the audiobook", "where did i leave my audiobook",
+              "what is my audiobook bookmark", "where did i leave the audiobook",
+              "where am i in my audio book"}):
+        return {"kind": "audiobook_action", "action": "progress"}
+    m = re.match(r"^(?:set\s+)?(?:a\s+)?(?:audiobooks?\s+)?sleep timer(?:\s+for)?\s+([a-z0-9]+)\s*(?:minutes?|mins?)?$", s)
+    if m and _number(m.group(1)) is not None:
+        return {"kind": "sleep", "minutes": _number(m.group(1))}
+    m = re.match(r"^(?:audiobooks?\s+)?sleep\s+for\s+([a-z0-9]+)\s*(?:minutes?|mins?)?$", s)
+    if m and _number(m.group(1)) is not None:
+        return {"kind": "sleep", "minutes": _number(m.group(1))}
+    if s in {"cancel sleep timer", "cancel the sleep timer", "cancel audiobook sleep timer",
+             "cancel the audiobook sleep timer", "stop sleep timer"}:
+        return {"kind": "audiobook_action", "action": "cancel-sleep"}
+
+    # ---- Bluetooth phone call controls (existing HFP adapter) ------------
+    if s in {"phone call status", "call status", "is there a call", "is anyone calling",
+             "who is calling", "is the phone ringing", "phone status"}:
+        return {"kind": "bluetooth_call", "action": "status"}
+    if s in {"answer the phone", "answer phone", "answer the call", "answer call",
+             "answer the phone call", "pick up the phone", "pick up the call"}:
+        return {"kind": "bluetooth_call", "action": "answer"}
+    if s in {"take the call here", "take phone call here", "take the phone call here",
+             "move the call here", "move the phone call here", "take call here"}:
+        return {"kind": "bluetooth_call", "action": "here"}
+    if s in {"switch the call", "switch call", "switch phone call", "switch the phone call",
+             "switch the call to my phone", "transfer the call to my phone",
+             "move the call to my phone", "move the phone call to my phone"}:
+        return {"kind": "bluetooth_call", "action": "switch"}
+    if s in {"end the call", "end call", "end the phone call", "end phone call",
+             "hang up", "hang up the phone", "hang up the call"}:
+        return {"kind": "bluetooth_call", "action": "end"}
+
+    # ---- Stop (highest priority; never waits for an LLM) ----------------
+    if s in {
+        "stop", "stop talking", "stop speaking", "stop narration", "stop narrating",
+        "stop playing", "stop playback", "stop audio", "stop the audio",
+        "stop the story", "stop story", "stop the audiobook", "stop audiobook",
+        "stop my audiobook", "stop the book", "be quiet", "quiet", "silence",
+        "hush", "shut up", "cancel", "cancel speech", "cancel narration",
+        "turn it off", "turn off the audio", "turn off narration",
+        "stop the radio", "stop radio", "turn off the radio", "turn the radio off",
+        "stop the scanner", "stop scanner", "turn off the scanner", "stop the weather radar",
     }:
         return {"kind": "stop"}
 
@@ -344,7 +517,7 @@ def hub_url_for(cfg: dict[str, Any] | None, base_dir: str | Path | None = None) 
         return str(os.environ["KAYOCK_HUB_URL"]).rstrip("/")
     if cfg.get("hub_url"):
         return str(cfg["hub_url"]).rstrip("/")
-    # Local default matching the live hub bind address; tests override via config/env.
+    # Local loopback default; override with KAYOCK_HUB_URL or config hub_url.
     return "http://127.0.0.1:8098"
 
 
@@ -376,6 +549,79 @@ def run_hub_command(hub_url: str, cmd: dict[str, Any], timeout: float = 10.0) ->
             out = _hub_text({"ok": code == 200, "text": raw.decode("utf-8", "replace")},
                             "Show settings could not open.")
             out["mode"] = "show_settings"
+            return out
+        if kind == "radar":
+            code, raw = hub_request(base, "GET", "/api/voice/pueblo-radar?open=1", timeout=max(timeout, 15.0))
+            out = _hub_text({"ok": code == 200, "text": raw.decode("utf-8", "replace")},
+                            "Weather radar could not open right now.")
+            out["mode"] = "radar"
+            return out
+        if kind == "radio":
+            action = str(cmd.get("action") or "open")
+            path = "/api/voice/radio?" + urllib.parse.urlencode({"action": action})
+            code, raw = hub_request(base, "GET", path, timeout=max(timeout, 15.0))
+            out = _hub_text({"ok": code == 200, "text": raw.decode("utf-8", "replace")},
+                            "Radio is not available right now.")
+            out["mode"] = "radio"
+            out["action"] = action
+            return out
+        if kind == "scanner":
+            code, raw = hub_request(base, "GET", "/api/voice/scanner", timeout=max(timeout, 15.0))
+            out = _hub_text({"ok": code == 200, "text": raw.decode("utf-8", "replace")},
+                            "No playable public Pueblo-area scanner feed is available right now.")
+            out["mode"] = "scanner"
+            return out
+        if kind == "show_panel":
+            target = str(cmd.get("target") or "").strip()
+            if not target:
+                return None
+            path = "/api/voice/show-open?" + urllib.parse.urlencode({"target": target})
+            code, raw = hub_request(base, "GET", path, timeout=max(timeout, 15.0))
+            out = _hub_text({"ok": code == 200, "text": raw.decode("utf-8", "replace")},
+                            "That Show page could not open right now.")
+            out["mode"] = "show_panel"
+            out["target"] = target
+            return out
+        if kind == "voice_guide":
+            qs = {"open": "1"}
+            topic = str(cmd.get("topic") or "").strip()
+            if topic:
+                qs["topic"] = topic
+            path = "/api/voice/guide?" + urllib.parse.urlencode(qs)
+            code, raw = hub_request(base, "GET", path, timeout=max(timeout, 12.0))
+            out = _hub_text({"ok": code == 200, "text": raw.decode("utf-8", "replace")},
+                            "The voice guide is not available right now.")
+            out["mode"] = "voice_guide"
+            return out
+        if kind == "nightlight":
+            action = str(cmd.get("action") or "on")
+            qs = {"action": action}
+            if cmd.get("brightness") is not None: qs["brightness"] = int(cmd["brightness"])
+            if cmd.get("minutes") is not None: qs["minutes"] = int(cmd["minutes"])
+            path = "/api/voice/nightlight?" + urllib.parse.urlencode(qs)
+            code, raw = hub_request(base, "GET", path, timeout=max(timeout, 12.0))
+            out = _hub_text({"ok": code == 200, "text": raw.decode("utf-8", "replace")},
+                            "Nightlight request failed.")
+            out["mode"] = "nightlight"
+            return out
+        if kind == "bluetooth_call":
+            action = str(cmd.get("action") or "status")
+            path = "/api/voice/bluetooth-call?" + urllib.parse.urlencode({"action": action})
+            code, raw = hub_request(base, "GET", path, timeout=max(timeout, 12.0))
+            text = raw.decode("utf-8", "replace")
+            try:
+                obj = json.loads(text)
+            except ValueError:
+                obj = None
+            if isinstance(obj, dict):
+                text = str(obj.get("text") or text)
+                ok = code == 200 and bool(obj.get("ok", True))
+            else:
+                ok = code == 200
+            out = _hub_text({"ok": ok, "text": text},
+                            "Phone call control is not available right now.")
+            out["mode"] = "bluetooth_call"
+            out["action"] = action
             return out
         if kind == "vision":
             mode = str(cmd.get("mode") or "what_is_this")
@@ -505,6 +751,14 @@ def run_hub_command(hub_url: str, cmd: dict[str, Any], timeout: float = 10.0) ->
             return {"ok": False, "text": "", "quiet": True, "error": type(exc).__name__}
         if kind == "weather":
             return {"ok": False, "text": "Weather data is not available right now.", "error": type(exc).__name__}
+        if kind == "radar":
+            return {"ok": False, "text": "Weather radar could not open right now.", "error": type(exc).__name__}
+        if kind == "radio":
+            return {"ok": False, "text": "Radio is not available right now.", "error": type(exc).__name__}
+        if kind == "scanner":
+            return {"ok": False, "text": "No playable public Pueblo-area scanner feed is available right now.", "error": type(exc).__name__}
+        if kind == "show_panel":
+            return {"ok": False, "text": "That Show page could not open right now.", "error": type(exc).__name__}
         if kind == "vision":
             return {"ok": False, "text": "I could not look right now: the local hub is unavailable.", "error": type(exc).__name__}
         return {"ok": False, "text": "The local audiobook backend is unavailable right now.", "error": type(exc).__name__}

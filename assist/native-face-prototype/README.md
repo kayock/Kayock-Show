@@ -96,3 +96,14 @@ building with an Android NDK for the `checkers` target:
 
 Do not deploy the prototype as part of `v0.1.0`; the Echo's native renderer and
 working release remain untouched.
+
+
+## Native drawer shortcuts (installed 2026-12-29)
+
+`native-drawer-shortcuts.patch` adds the top-edge drawer brightness slider beside
+Volume and shortcuts for Settings, Radar, Radio, Audiobooks and Current Info in
+the native app (`drawer.c`), plus a small hub client (`hub_net.c/h`) that writes
+to a socket with `write()` to avoid libhmui symbol interposition. It applies to
+the same upstream tree as the face patch. The built `libhmui.so` (361,696 bytes,
+MD5 `5fbc06edb0fc4610707d26d924a7abd7`) was installed and physically verified on
+the Echo Show 5.

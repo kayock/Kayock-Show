@@ -91,6 +91,7 @@ _RUNTIME: dict[str, Any] = {
     "last_kiosk_error": None,
     "settings_open": False,
     "settings_open_at": 0.0,
+    "special_page": None,
     "blocker": None,
     "next_show_attempt_at": 0.0,
     "last_commands": [],
@@ -308,6 +309,7 @@ def settings_state(ctx: dict[str, Any], open_flag: bool) -> dict[str, Any]:
         if active:
             _RUNTIME["settings_open"] = True
             _RUNTIME["settings_open_at"] = now
+            _RUNTIME["special_page"] = None
             _RUNTIME["visible"] = True
             _RUNTIME["showing"] = False
             _RUNTIME["blocker"] = None
@@ -340,6 +342,7 @@ def open_settings(ctx: dict[str, Any]) -> dict[str, Any]:
         _RUNTIME["showing"] = True
         _RUNTIME["settings_open"] = True
         _RUNTIME["settings_open_at"] = now
+        _RUNTIME["special_page"] = None
         _RUNTIME["last_reason"] = "show_settings_opening"
         _clear_transient_priority_locked(now)
         url = page_url(ctx, open_settings=True)
@@ -367,6 +370,84 @@ def open_settings(ctx: dict[str, Any]) -> dict[str, Any]:
                 "text": "Show settings are open."}
     return {"ok": False, "visible": False, "settings_open": False, "url": url,
             "error": err or "showLinkPage failed", "text": "Show settings could not open."}
+
+
+def show_special_page(ctx: dict[str, Any], url: str, reason: str = "special_page") -> dict[str, Any]:
+    """Show a scheduled local page (e.g. New Year) without replacing the clock page."""
+    now = _now(ctx)
+    with _LOCK:
+        settings = dict(_load_settings(ctx))
+        if settings["mode"] != "engineering_clock":
+            return {"ok": False, "error": "engineering_clock_not_selected"}
+        kiosk_ok, kiosk_reason = _kiosk_ready(ctx)
+        if not kiosk_ok:
+            return {"ok": False, "error": kiosk_reason or "kiosk_not_ready"}
+        _RUNTIME["interrupt_epoch"] = int(_RUNTIME.get("interrupt_epoch", 0)) + 1
+        _RUNTIME["showing"] = True
+        _RUNTIME["settings_open"] = False
+        _RUNTIME["special_page"] = reason
+        _RUNTIME["blocker"] = None
+        _clear_transient_priority_locked(now)
+    ok, err = _kiosk_show_now(ctx, url)
+    with _LOCK:
+        _RUNTIME["showing"] = False
+        if ok:
+            _RUNTIME["visible"] = True
+            _RUNTIME["generation"] = int(_RUNTIME.get("generation", 0)) + 1
+            _RUNTIME["last_show_at"] = now
+            _RUNTIME["last_reason"] = reason
+            _RUNTIME["last_error"] = None
+            _RUNTIME["last_kiosk_error"] = None
+            _RUNTIME["next_show_attempt_at"] = 0.0
+        else:
+            _RUNTIME["visible"] = False
+            _RUNTIME["special_page"] = None
+            _RUNTIME["last_error"] = err or "showLinkPage failed"
+            _RUNTIME["last_kiosk_error"] = err or "showLinkPage failed"
+            _RUNTIME["last_reason"] = reason + "_failed"
+    _WAKE.set()
+    if ok:
+        return {"ok": True, "visible": True, "special_page": reason, "url": url}
+    return {"ok": False, "error": err or "showLinkPage failed", "url": url}
+
+
+def return_to_standby(ctx: dict[str, Any], reason: str = "special_page_done") -> dict[str, Any]:
+    """Return from a scheduled special page to the normal Engineering Clock."""
+    now = _now(ctx)
+    with _LOCK:
+        settings = dict(_load_settings(ctx))
+        _RUNTIME["interrupt_epoch"] = int(_RUNTIME.get("interrupt_epoch", 0)) + 1
+        _RUNTIME["showing"] = True
+        _RUNTIME["special_page"] = None
+        _RUNTIME["settings_open"] = False
+        _RUNTIME["blocker"] = None
+        _clear_transient_priority_locked(now)
+        url = page_url(ctx) if settings["mode"] == "engineering_clock" else None
+    if url is None:
+        with _LOCK:
+            _RUNTIME["showing"] = False
+            _RUNTIME["visible"] = False
+        return {"ok": False, "error": "engineering_clock_not_selected"}
+    ok, err = _kiosk_show_now(ctx, url)
+    with _LOCK:
+        _RUNTIME["showing"] = False
+        if ok:
+            _RUNTIME["visible"] = True
+            _RUNTIME["generation"] = int(_RUNTIME.get("generation", 0)) + 1
+            _RUNTIME["last_show_at"] = now
+            _RUNTIME["last_reason"] = reason
+            _RUNTIME["last_error"] = None
+            _RUNTIME["last_kiosk_error"] = None
+            _RUNTIME["next_show_attempt_at"] = 0.0
+        else:
+            _RUNTIME["visible"] = False
+            _RUNTIME["last_error"] = err or "showLinkPage failed"
+            _RUNTIME["last_kiosk_error"] = err or "showLinkPage failed"
+            _RUNTIME["last_reason"] = reason + "_failed"
+    _WAKE.set()
+    if ok:
+        return {"ok": True, "visible": True, "url": url}
+    return {"ok": False, "error": err or "showLinkPage failed", "url": url}
 
 
 def _record_command(command: str, ok: bool, error: str | None = None) -> None:
@@ -425,8 +506,7 @@ def _run_adb(ctx: dict[str, Any], shell_args: list[str], label: str) -> bool:
         return False
     adb_path = Path(adb)
     if not adb_path.is_absolute():
-        candidates = [Path.cwd() / adb_path, Path(__file__).resolve().parents[4] / adb_path,
-                      Path.cwd() / adb_path]
+        candidates = [Path.cwd() / adb_path, Path(__file__).resolve().parents[3] / adb_path]
         adb_path = next((q for q in candidates if q.exists()), candidates[0])
     if not adb_path.exists():
         _record_command(label, False, "adb binary not found")
@@ -665,9 +745,11 @@ def on_priority(ctx: dict[str, Any], source: str = "wake_word") -> dict[str, Any
     if source not in PRIORITY_SOURCES:
         source = "wake_word"
     now = _now(ctx)
-    if source in ("touch", "voice_response") and _RUNTIME.get("settings_open"):
+    page_open = bool(_RUNTIME.get("special_page"))
+    settings_open = bool(_RUNTIME.get("settings_open"))
+    if (source in ("touch", "voice_response") and settings_open) or (source == "voice_response" and page_open):
         return {"ok": True, "source": source, "hidden": False,
-                "ignored": "settings_open", "at": now}
+                "ignored": "special_page" if page_open else "settings_open", "at": now}
     spawn_restore = False
     with _LOCK:
         _RUNTIME["interrupt_epoch"] = int(_RUNTIME.get("interrupt_epoch", 0)) + 1
@@ -679,6 +761,7 @@ def on_priority(ctx: dict[str, Any], source: str = "wake_word") -> dict[str, Any
         if _RUNTIME["visible"]:
             _RUNTIME["visible"] = False
             _RUNTIME["settings_open"] = False
+            _RUNTIME["special_page"] = None
             _RUNTIME["generation"] = int(_RUNTIME.get("generation", 0)) + 1
             _RUNTIME["last_hide_at"] = now
             spawn_restore = True
@@ -703,8 +786,9 @@ def _compute_priority(ctx: dict[str, Any], settings: dict[str, Any], now: float)
                 settings_open = False
         if settings_open:
             _clear_transient_priority_locked(now)
-        # A short voice reply while the settings panel is open must not hide it.
-        priority_playback = None if (settings_open and playback_src == "voice_response") else playback_src
+        # A short voice reply while the settings panel or an open special page must not hide it.
+        page_open = bool(_RUNTIME.get("special_page"))
+        priority_playback = None if ((settings_open or page_open) and playback_src == "voice_response") else playback_src
         active_src = _top_priority(priority_playback, timer_src)
         if active_src:
             _RUNTIME["last_priority_at"] = max(float(_RUNTIME.get("last_priority_at") or 0.0), now)
@@ -773,6 +857,7 @@ def arbitrate(ctx: dict[str, Any]) -> dict[str, Any]:
             if _RUNTIME["visible"] and blocker:
                 _RUNTIME["visible"] = False
                 _RUNTIME["settings_open"] = False
+                _RUNTIME["special_page"] = None
                 _RUNTIME["generation"] = int(_RUNTIME.get("generation", 0)) + 1
                 _RUNTIME["last_hide_at"] = now
                 if blocker in ("current_info",):
@@ -922,6 +1007,7 @@ def get_status(ctx: dict[str, Any]) -> dict[str, Any]:
             "blocker": blocker,
             "settings_open": bool(rt.get("settings_open")),
             "settings_open_at": rt.get("settings_open_at"),
+            "special_page": rt.get("special_page"),
             "top_priority": top_priority,
             "priority_active": bool(rt.get("priority_active")),
             "last_priority_source": rt.get("last_priority_source"),

@@ -75,10 +75,12 @@ Rollback backup and script are local at `verification/deploy-radar-2026-12-29/`.
 
 ## Native pull-down drawer (live, physically verified)
 
-- The Show has a Menu handle that opens a native pull-down drawer while preserving
-  the existing controls. It adds Display brightness, the existing Settings panel,
-  Current Info, Weather radar, Radio and Audiobooks shortcuts with no duplicate
-  menu.
+- The top-edge drawer is part of the installed native app (`drawer.c`), not a web
+  overlay. The prototype patch is published at
+  `assist/native-face-prototype/native-drawer-shortcuts.patch`.
+- The drawer preserves the existing Home, Music, DND and Screen off controls and
+  adds Display brightness beside Volume plus Settings, Radar, Radio, Audiobooks
+  and Current Info shortcuts.
 - Tapping the brightness slider changed the actual Show brightness to 40%, confirmed
   by `/api/show/settings`. Brightness was restored to 100%.
 - Tapping Settings opened the existing `SHOW MENU · v0.7.0` panel
@@ -95,7 +97,10 @@ Rollback backup and script are local at
   STOP only: pause and resume were intentionally removed because the media player
   rejects `media_player.media_pause` and `media_player.media_play_pause` with
   HTTP 400. `/api/radio/pause` and `/api/radio/resume` are not present.
-- Scanner feeds are empty; no lawful local scanner feeds are configured.
+- Scanner feed entries list the verified public Pueblo-area Broadcastify pages
+  (47719, 47703, 60) with coverage and encrypted-channel notes. No direct
+  unauthenticated audio stream is configured; scanner voice truthfully reports
+  that no directly playable feed is available.
 - Physical verification: search for `news` in the United States returned 5 stations;
   favorite add saved `Fox News Radio`; the drawer Radio shortcut opened `/radio`;
   playback put the Home Assistant media player in `playing` for more than 10 s;
@@ -119,6 +124,68 @@ Rollback backup and script are local at
   test call was placed.
 
 Rollback backup and script are local at `verification/deploy-bluetooth-2026-12-29/`.
+
+## Regression fixes: radio/scanner/radar routing and native drawer (2026-12-29)
+
+Physical tests found radio and scanner phrases falling through to Plex audiobook
+search, weather radar hard to discover, and a second web pull-down overlay layered
+over the native drawer. The following fixes are live and published here.
+
+### Voice routing and truthful scanner status
+
+- Radio, scanner and radar intents route before generic playback/audiobook
+  matching, including natural variations, and never redirect to Plex.
+- `play the radio` resumes the selected station when one is saved and available,
+  otherwise opens the radio page; `open radio` opens the radio page. The selected
+  station is persisted on play, and STOP leaves the selection but stops playback.
+- `show weather radar`, `show me the radar` and related phrases visibly open the
+  Pueblo NWS radar page and return the radar briefing.
+- `play the local radio scanner` checks configured lawful public feeds. No direct
+  unauthenticated Pueblo-area stream is available: Broadcastify feed pages 47719,
+  47703 and 60 are online, the static audio URL requires a Broadcastify login
+  (HTTP 401), the page player needs an authenticated session, and Pueblo Police
+  and Fire channels are encrypted and unavailable. The spoken answer explains
+  this clearly instead of claiming access or opening Plex.
+- World radio search/favorites and STOP are preserved. Home Assistant REST
+  commands and exact triggers for radio, scanner, radar and settings are in
+  `assist/ha-config/`.
+
+### Native drawer integration
+
+- The separate web pull-down (`native-drawer.css` / `native-drawer.js`) was
+  removed from the standby page. Brightness, Settings, Radar, Radio, Audiobooks
+  and Current Info are integrated into the existing top-edge drawer in
+  `drawer.c`; no second pull-down exists.
+- The installed `libhmui.so` is 361,696 bytes with MD5
+  `5fbc06edb0fc4610707d26d924a7abd7`. The upstream patch adds `hub_net.c/h`
+  and is published as `assist/native-face-prototype/native-drawer-shortcuts.patch`.
+- Drawer swipe, brightness drag (40%, then restored to 100%), and each shortcut
+  were physically exercised on the Show with screenshots. Current Info opens the
+  Kiosk display and the Settings shortcut hides that overlay before showing the
+  existing Show settings page.
+
+### Live verification summary
+
+1. Home Assistant `/api/conversation/process` (actual STT automation and
+   gateway, agent `conversation.bryce_als`):
+   - `play the radio` -> `Playing Fox News Radio.` when selected; media player
+     `playing`; previously `Opening radio.` when no station was selected.
+   - `stop the radio` -> silent response; media player `idle`.
+   - `show weather radar` / `show me the weather radar` / `show me the radar` ->
+     Pueblo NWS radar briefing; radar page visibly opened.
+   - `play the local radio scanner` / `play scanner` -> truthful no directly
+     playable public feed explanation; no Plex search.
+   - `open radio` -> `Opening radio.`
+2. Native drawer and shortcuts verified with physical-touch event injection and
+   screenshots; no crash in logcat after the updated native build.
+3. World radio endpoints remained healthy (`/api/radio/search?q=jazz` returned
+   stations; favorites loaded; selected station preserved).
+4. Show restored to Bay 07 standby, brightness 100%, settings closed, media
+   player idle. Camera enabled; nightlight, holiday schedules and audiobook
+   bookmarks were not modified.
+
+Backups and rollback script are local at
+`verification/fix-regressions-2026-12-29/`.
 
 ## Published stable source and hash verification
 
@@ -160,7 +227,9 @@ Previously published stable source remains on `main`, including
 
 - Phone pairing, Bluetooth call enabling, permissions changes and test calls were
   not performed and require Eric’s approval and action on the phone/Show.
-- Scanner feeds are empty; no scanner audio playback is claimed.
+- No directly playable public Pueblo-area scanner audio stream is configured;
+  no scanner audio playback is claimed. Broadcastify pages are listed with
+  login/encryption limitations.
 - Radio pause/resume is intentionally not included because the Echo Show media
   player rejects those Home Assistant actions.
 - Full live hub, personal Home Assistant configuration and credentials are not

@@ -80,3 +80,37 @@ kayock_voice_intensity:
   url: "http://127.0.0.1:8098/api/voice/intensity/{{ id }}"
   method: POST
   timeout: 15
+
+# Local Show pages opened by the native drawer or exact voice triggers.
+kayock_voice_show_settings:
+  url: "http://127.0.0.1:8098/api/voice/show-settings"
+  method: GET
+  timeout: 15
+
+kayock_voice_radar:
+  url: "http://127.0.0.1:8098/api/voice/pueblo-radar?open=1"
+  method: GET
+  timeout: 15
+
+# action is a fixed radio action id from an automation: play or open.
+kayock_voice_radio:
+  url: "http://127.0.0.1:8098/api/voice/radio?action={{ action | default('open') }}"
+  method: GET
+  timeout: 15
+
+# Selects a lawful public Pueblo-area scanner feed only if one is directly
+# playable; otherwise reports truthfully that none is available.
+kayock_voice_scanner:
+  url: "http://127.0.0.1:8098/api/voice/scanner"
+  method: GET
+  timeout: 15
+
+kayock_voice_guide:
+  url: "http://127.0.0.1:8098/api/voice/guide?open=1"
+  method: GET
+  timeout: 15
+
+kayock_voice_stop:
+  url: "http://127.0.0.1:8098/api/voice/stop"
+  method: GET
+  timeout: 5

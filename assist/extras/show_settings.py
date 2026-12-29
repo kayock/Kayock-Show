@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import threading
 import time
+import urllib.parse
 from typing import Any
 
 from . import common
@@ -288,22 +289,112 @@ def _parse_brightness_input(value: Any) -> int | None:
     return int(round(number))
 
 
+def open_panel(ctx: dict[str, Any], target: Any) -> tuple[int, dict[str, Any]]:
+    """Open one of the native Show drawer pages and return truthful status."""
+    name = str(target or "").strip().lower()
+    # A held Current Info page is a Kiosk overlay above the standby page; hide it
+    # before opening any other Show page so the new page is visible immediately.
+    if name != "current-info" and name not in ("current_info", "currentinfo", "current info"):
+        try:
+            from . import current_info
+            if current_info.display_status(ctx).get("active"):
+                current_info.display_home(ctx, source="native_drawer")
+        except Exception:
+            pass
+    if name == "settings":
+        from . import standby_clock
+        try:
+            res = standby_clock.open_settings(ctx)
+        except Exception as exc:
+            res = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        ok = bool(isinstance(res, dict) and res.get("ok"))
+        text = "Opening settings." if ok else str((res or {}).get("text") or "Show settings could not open.")
+        out = dict(res) if isinstance(res, dict) else {"ok": False}
+    elif name == "radar":
+        from . import pueblo_radar_alerts
+        try:
+            res = pueblo_radar_alerts._open_page(ctx)
+        except Exception as exc:
+            res = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        ok = bool(isinstance(res, dict) and res.get("ok"))
+        text = "Opening Pueblo weather radar." if ok else "Pueblo weather radar could not open right now."
+        out = dict(res) if isinstance(res, dict) else {"ok": False}
+    elif name == "radio":
+        from . import radio_browser
+        try:
+            res = radio_browser.open_radio_page(ctx)
+        except Exception as exc:
+            res = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        ok = bool(isinstance(res, dict) and res.get("ok"))
+        text = "Opening radio." if ok else "Radio could not open right now."
+        out = dict(res) if isinstance(res, dict) else {"ok": False}
+    elif name in ("audiobooks", "audiobook"):
+        from . import voice_guide
+        try:
+            res = voice_guide._open_guide_page(ctx, "audiobooks")
+        except Exception as exc:
+            res = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        ok = bool(isinstance(res, dict) and res.get("ok"))
+        text = "Opening audiobooks." if ok else "Audiobooks could not open right now."
+        out = dict(res) if isinstance(res, dict) else {"ok": False}
+        name = "audiobooks"
+    elif name in ("current-info", "current_info", "currentinfo", "current info"):
+        from . import current_info
+        try:
+            from . import standby_clock
+            standby_clock._warm_resume_kiosk(ctx)
+        except Exception:
+            pass
+        try:
+            res = current_info.display_show(ctx, "all", source="native_drawer")
+        except Exception as exc:
+            res = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        ok = bool(isinstance(res, dict) and res.get("ok"))
+        text = "Opening Current Info." if ok else "Current Info could not open right now."
+        out = dict(res) if isinstance(res, dict) else {"ok": False}
+        name = "current-info"
+    else:
+        return 400, {"ok": False, "error": "unknown target", "target": name,
+                     "text": "Unknown Show page."}
+    out["ok"] = ok
+    out["target"] = name
+    out["text"] = text
+    return (200 if ok else 502), out
+
+
 def handle(method: str, path: str, body: dict[str, Any], headers: dict[str, Any],
            ctx: dict[str, Any]) -> tuple[int, str, bytes] | None:
-    if path in (PREFIX + "/settings/open", "/api/voice/show-settings") and method in ("GET", "POST"):
+    clean = urllib.parse.urlsplit(path).path
+    qs: dict[str, Any] = {}
+    if isinstance(ctx.get("query"), dict):
+        qs = ctx["query"]
+    elif urllib.parse.urlsplit(path).query:
+        qs = urllib.parse.parse_qs(urllib.parse.urlsplit(path).query)
+    if clean in (PREFIX + "/open", "/api/voice/show-open") and method in ("GET", "POST"):
+        target = ""
+        if isinstance(body, dict):
+            target = body.get("target") or ""
+        if not target:
+            raw_q = qs.get("target") or [""]
+            target = raw_q[0] if isinstance(raw_q, (list, tuple)) and raw_q else raw_q
+        code, res = open_panel(ctx, target)
+        if clean == "/api/voice/show-open":
+            return common.text_response(200, str(res.get("text") or "That Show page could not open right now."))
+        return common.json_response(code, res)
+    if clean in (PREFIX + "/settings/open", "/api/voice/show-settings") and method in ("GET", "POST"):
         try:
             from . import standby_clock
             res = standby_clock.open_settings(ctx)
         except Exception as exc:
             res = {"ok": False, "error": f"{type(exc).__name__}: {exc}",
                    "text": "Show settings could not open."}
-        if path == "/api/voice/show-settings":
+        if clean == "/api/voice/show-settings":
             text = str(res.get("text") or ("Show settings are open." if res.get("ok") else "Show settings could not open."))
             return common.text_response(200, text)
         return common.json_response(200 if res.get("ok") else 502, res)
-    if path in (PREFIX + "/settings", "/api/show/settings") and method == "GET":
+    if clean in (PREFIX + "/settings", "/api/show/settings") and method == "GET":
         return common.json_response(200, status(ctx))
-    if path in (PREFIX + "/settings", "/api/show/settings") and method == "POST":
+    if clean in (PREFIX + "/settings", "/api/show/settings") and method == "POST":
         if not isinstance(body, dict) or not body:
             return common.json_response(400, {"ok": False, "error": "settings object is required"})
         changed: list[str] = []
@@ -328,7 +419,7 @@ def handle(method: str, path: str, body: dict[str, Any], headers: dict[str, Any]
                 return common.json_response(400, {"ok": False, "error": "camera_enabled must be true or false"})
             ok, err = _set_camera(ctx, bool(body["camera_enabled"]))
             if not ok:
-                return common.json_response(400, {"ok": False, "error": err})
+                return common.json_response(502, {"ok": False, "error": err})
             changed.append("camera_enabled")
         if not changed:
             return common.json_response(400, {"ok": False, "error": "no supported setting supplied"})

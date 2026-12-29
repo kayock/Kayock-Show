@@ -1,0 +1,388 @@
+diff --git a/Makefile b/Makefile
+index a474c11..4fbc8b4 100644
+--- a/Makefile
++++ b/Makefile
+@@ -330,7 +330,7 @@ build/plugins/plugprobe: src/tools/plugprobe.c
+ 
+ # The screen UI (src/ui/, scene.h): a JNI library for app_process, against the NDK's libandroid (ANativeWindow) and
+ # libjnigraphics (AndroidBitmap); nothing of the firmware's.  The scene alone is make unit's ui_test on the PC.
+-UI_SCENE := src/ui/scene.c src/ui/widgets.c src/ui/face.c src/ui/drawer.c src/ui/music.c src/ui/words.c src/ui/lang.c src/ui/gfx.c src/third_party/qrcodegen/qrcodegen.c
++UI_SCENE := src/ui/scene.c src/ui/widgets.c src/ui/face.c src/ui/drawer.c src/ui/hub_net.c src/ui/music.c src/ui/words.c src/ui/lang.c src/ui/gfx.c src/third_party/qrcodegen/qrcodegen.c
+ UI := src/ui/android.c src/ui/touch.c $(UI_SCENE)
+ # the Echo Dot 5's ledcontroller loads it (device.mk LEDSHIM, src/ledshim/ledshim.c says why)
+ $(OUT)/libhmled.so: src/ledshim/ledshim.c build/.build-id
+diff --git a/src/ui/drawer.c b/src/ui/drawer.c
+index 8a1a318..da38b7a 100644
+--- a/src/ui/drawer.c
++++ b/src/ui/drawer.c
+@@ -10,16 +10,114 @@
+  *
+  *   top row   Home (the home app: Kiosk Satellite, or what the settings page picked), Face (where the home app is
+  *             another), Music, Do not disturb, Screen off; the clock, or what plays
+- *   then      the Echo's volume
++ *   second    Settings, Weather radar, Radio, Audiobooks, Current Info (local hub pages)
++ *   then      the Echo's volume and the Show display brightness
+  * No apps: the home app and our own pages are all a Show needs, and Android's own (Music, two Downloads, Settings, a
+  * keyboard's settings) only confuse.
+  */
+ #include "ui.h"
++#include "hub_net.h"
+ #include <math.h>
++#include <pthread.h>
+ #include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
+ #include <time.h>
+ 
+-#define PANEL  220                       /* the drawer's height, in units */
++#define PANEL  360                       /* the drawer's height, in units */
++
++static int g_bright = -1;                /* last known Show brightness, 1..100; -1 = unavailable */
++static int g_bright_inflight;            /* worker requests in flight (atomic) */
++static long long g_bright_checked;       /* last refresh request, seconds */
++
++static void parse_brightness(const char *resp)
++{
++    const char *p = resp ? strstr(resp, "\"brightness\"") : NULL;
++    if (!p) return;
++    const char *v = strstr(p, "\"value\"");
++    if (!v || v > p + 700) return;
++    v += 7;
++    while (*v == ' ' || *v == ':' || *v == '\t') v++;
++    if (strncmp(v, "null", 4) == 0) return;
++    char *end = NULL;
++    long value = strtol(v, &end, 10);
++    if (end != v && value >= 1 && value <= 100)
++        __atomic_store_n(&g_bright, (int)value, __ATOMIC_RELEASE);
++}
++
++struct bright_job { char body[64]; };
++
++static void *bright_thread(void *vp)
++{
++    struct bright_job *j = (struct bright_job *)vp;
++    char resp[4096];
++    int rc;
++    if (j->body[0]) rc = hub_http("POST", "/api/show/settings", j->body, resp, sizeof resp);
++    else rc = hub_http("GET", "/api/show/settings", NULL, resp, sizeof resp);
++    if (rc == 0) parse_brightness(resp);
++    free(j);
++    __atomic_fetch_sub(&g_bright_inflight, 1, __ATOMIC_ACQ_REL);
++    return NULL;
++}
++
++/* caller already added one to g_bright_inflight; bright_thread takes it back when done */
++static void spawn_bright(const char *body)
++{
++    struct bright_job *j = (struct bright_job *)calloc(1, sizeof *j);
++    if (!j) {
++        __atomic_fetch_sub(&g_bright_inflight, 1, __ATOMIC_ACQ_REL);
++        return;
++    }
++    if (body) snprintf(j->body, sizeof j->body, "%s", body);
++    pthread_t t;
++    if (pthread_create(&t, NULL, bright_thread, j) != 0) {
++        free(j);
++        __atomic_fetch_sub(&g_bright_inflight, 1, __ATOMIC_ACQ_REL);
++    } else pthread_detach(t);
++}
++
++static void brightness_refresh(int force)
++{
++    int expected = 0;
++    if (!__atomic_compare_exchange_n(&g_bright_inflight, &expected, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
++        return;                                                 /* another request is running */
++    long long now = (long long)time(NULL);
++    if (!force && now - g_bright_checked < 3) {
++        __atomic_store_n(&g_bright_inflight, 0, __ATOMIC_RELEASE);
++        return;
++    }
++    g_bright_checked = now;
++    spawn_bright(NULL);
++}
++
++static void brightness_set(int value)
++{
++    char body[64];
++    snprintf(body, sizeof body, "{\"brightness\":%d}", value);
++    __atomic_store_n(&g_bright, value, __ATOMIC_RELEASE);
++    __atomic_fetch_add(&g_bright_inflight, 1, __ATOMIC_ACQ_REL);
++    spawn_bright(body);
++}
++
++struct page_job { char path[96]; };
++
++static void *page_thread(void *vp)
++{
++    struct page_job *j = (struct page_job *)vp;
++    hub_http("GET", j->path, NULL, NULL, 0);
++    free(j);
++    return NULL;
++}
++
++static void hub_open_page(const char *target)
++{
++    struct page_job *j = (struct page_job *)calloc(1, sizeof *j);
++    if (!j) return;
++    snprintf(j->path, sizeof j->path, "/api/show/open?target=%s", target);
++    pthread_t t;
++    if (pthread_create(&t, NULL, page_thread, j) != 0) free(j);
++    else pthread_detach(t);
++}
+ 
+ int drawer_open(const struct scene *s) { return s->dr.pos > 0.001f || s->dr.t > 0 || s->dr.pulling; }
+ 
+@@ -85,6 +183,7 @@ void drawer_pull(struct scene *s, int y, int ev)
+     d->pulling = 0;                                             /* TOUCH_UP: open or shut, by the flick or by how far */
+     if (s->now - d->ty > 120) d->vy = 0;
+     d->t = d->vy > 0.4f ? 1 : d->vy < -0.4f ? 0 : d->pos > 0.4f ? 1 : 0;
++    if (d->t > 0) brightness_refresh(1);
+ }
+ 
+ /* the home app's package (labelled Home, as on Amazon's own: what it is, the page says) */
+@@ -101,7 +200,7 @@ static void quick(struct scene *s, int id, float cx, float y, int ic, const char
+     uint32_t bg = on ? ACCENT : p ? 0x3A3F47 : SURF2;
+     rrect(s, id, cx - r, y, cx + r, y + 2 * r, r, bg, 255);
+     icon(s, id + 1, ic, cx, y + r, U(15), on ? 0x0B0C0F : FG, bg);
+-    text(s, id + 9, label, U(16), 0, U(100), cx, y + 2 * r + U(8), 1, on ? FG : DIM, 255);
++    text(s, id + 9, label, U(16), 0, U(110), cx, y + 2 * r + U(8), 1, on ? FG : DIM, 255);
+     hit(s, cx - U(48), y - U(4), cx + U(48), y + 2 * r + U(30), act, 0);
+ }
+ 
+@@ -110,6 +209,7 @@ int drawer_step(struct scene *s, float dt)
+ {
+     struct drawer *d = &s->dr;
+     if (d->pulling) return 2;
++    if (d->t > 0 && d->pos > 0.05f) brightness_refresh(0);
+     float before = d->pos;
+     d->pos += (d->t - d->pos) * (1 - expf(-dt / 55));
+     if (fabsf(d->pos - d->t) < 0.003f) d->pos = d->t;
+@@ -129,7 +229,7 @@ void drawer_draw(struct scene *s)
+ 
+     /* the top row: where to go, what the Echo does; then the clock or the music */
+     const char *hpkg; const char *hl = home_label(s, &hpkg);
+-    float qy = top + U(26), qx = U(66), step = U(106);
++    float qy = top + U(24), qx = U(66), step = U(106);
+     int k = 0;
+     quick(s, ID_DRAWER + 10, qx + step * k++, qy, IC_HOME, hl, 0, A_DR_HOME);
+     if (hpkg[0] || home_music(s)) quick(s, ID_DRAWER + 20, qx + step * k++, qy, IC_FACE, "Face", 0, A_DR_FACE);
+@@ -160,25 +260,66 @@ void drawer_draw(struct scene *s)
+         text(s, ID_DRAWER + 66, date, U(18), 0, cx1 - cx0, cx1, qy + U(52), 2, DIM, 255);
+     }
+ 
+-    /* the Echo's own volume */
+-    float vy = top + U(168), vx0 = U(80), vx1 = w - U(48);
++    /* the second row: local Show pages */
++    float qy2 = top + U(122), qx2 = U(110), step2 = U(172);
++    quick(s, ID_DRAWER + 100, qx2 + step2 * 0, qy2, IC_GEAR, "Settings", 0, A_DR_SETTINGS);
++    quick(s, ID_DRAWER + 110, qx2 + step2 * 1, qy2, IC_DISC, "Radar", 0, A_DR_RADAR);
++    quick(s, ID_DRAWER + 120, qx2 + step2 * 2, qy2, IC_RADIO, "Radio", 0, A_DR_RADIO);
++    quick(s, ID_DRAWER + 130, qx2 + step2 * 3, qy2, IC_LIBRARY, "Audiobooks", 0, A_DR_AUDIOBOOKS);
++    quick(s, ID_DRAWER + 140, qx2 + step2 * 4, qy2, IC_LIST, "Current Info", 0, A_DR_CURRENT_INFO);
++
++    /* volume: the Echo's own */
++    float vy = top + U(250), bx0 = U(84), bx1 = w - U(84);
+     icon(s, ID_DRAWER + 70, IC_SPEAKER, U(46), vy, U(14), DIM, SURF);
+     float v = d->vol_drag ? d->vol_frac : s->evol >= 0 ? s->evol / 100.0f : 0.5f;
+-    slider(s, ID_DRAWER + 75, vx0, vx1, vy, v, ACCENT, A_DR_VOL, 0);
++    slider(s, ID_DRAWER + 75, bx0, bx1, vy, v, ACCENT, A_DR_VOL, 0);
++    char vp[8]; snprintf(vp, sizeof vp, "%d%%", s->evol >= 0 ? s->evol : (int)lroundf(v * 100));
++    text(s, ID_DRAWER + 73, vp, U(14), 0, U(44), w - U(28), vy - U(9), 2, DIM, 255);
++
++    /* brightness: the Show display, beside volume */
++    float by = top + U(304);
++    int bv = __atomic_load_n(&g_bright, __ATOMIC_ACQUIRE);
++    icon(s, ID_DRAWER + 71, IC_SUN, U(46), by, U(14), DIM, SURF);
++    float b = d->br_drag ? d->br_frac : bv >= 0 ? bv / 100.0f : 0.5f;
++    slider(s, ID_DRAWER + 80, bx0, bx1, by, b, ACCENT, A_DR_BRIGHT, 0);
++    int shown = d->br_drag ? (int)lroundf(d->br_frac * 100) : bv;
++    char bp[8];
++    if (shown >= 0) snprintf(bp, sizeof bp, "%d%%", shown);
++    else snprintf(bp, sizeof bp, "--");
++    text(s, ID_DRAWER + 72, bp, U(14), 0, U(44), w - U(28), by - U(9), 2, DIM, 255);
+ 
+     rrect(s, ID_DRAWER + 90, w / 2 - U(26), top + H - U(14), w / 2 + U(26), top + H - U(9), U(3), 0x4A505A, 255);
+ }
+ 
++static void open_hub_page(struct scene *s, const char *target)
++{
++    drawer_close(s, 0);
++    scene_backdrop(s, NULL, 0, 0);
++    hub_open_page(target);
++}
++
+ int drawer_act(struct scene *s, int a, int arg, int ev)
+ {
+     struct drawer *d = &s->dr; (void)arg;
+     if (a == A_DR_VOL) {                                        /* a slider: the finger's moves */
+         if (ev != EV_DRAG && ev != EV_DROP) return 0;
+-        d->vol_drag = ev == EV_DRAG; d->vol_frac = slider_value(s, U(80), s->w - U(48));
++        d->vol_drag = ev == EV_DRAG; d->vol_frac = slider_value(s, U(84), s->w - U(84));
+         int v = (int)lroundf(d->vol_frac * 100);
+         if (ev == EV_DROP || s->now - d->vol_sent_at >= 150) { send(s, "vol %d", v); d->vol_sent_at = s->now; s->evol = v; }
+         return 1;
+     }
++    if (a == A_DR_BRIGHT) {                                     /* brightness: applied on release */
++        if (ev != EV_DRAG && ev != EV_DROP) return 0;
++        d->br_drag = ev == EV_DRAG;
++        d->br_frac = slider_value(s, U(84), s->w - U(84));
++        if (ev == EV_DROP) {
++            int v = (int)lroundf(d->br_frac * 100);
++            if (v < 1) v = 1;
++            if (v > 100) v = 100;
++            brightness_set(v);
++        }
++        return 1;
++    }
+     if (ev != EV_TAP) return 0;
+     switch (a) {
+     case A_DR_SHADE: if (d->t > 0) drawer_close(s, 1); break;   /* (closing already, maybe for a Home chosen: as it is) */
+@@ -196,6 +337,11 @@ int drawer_act(struct scene *s, int a, int arg, int ev)
+         if (s->p->sleep && s->p->sleep(s->ctx)) { s->slept = 1; send(s, "slept 1"); }
+         break;
+     case A_DR_PLAY: music_toggle(s); break;
++    case A_DR_SETTINGS: open_hub_page(s, "settings"); break;
++    case A_DR_RADAR: open_hub_page(s, "radar"); break;
++    case A_DR_RADIO: open_hub_page(s, "radio"); break;
++    case A_DR_AUDIOBOOKS: open_hub_page(s, "audiobooks"); break;
++    case A_DR_CURRENT_INFO: open_hub_page(s, "current-info"); break;
+     default: return 0;
+     }
+     return 1;
+diff --git a/src/ui/hub_net.c b/src/ui/hub_net.c
+new file mode 100644
+index 0000000..9996637
+--- /dev/null
++++ b/src/ui/hub_net.c
+@@ -0,0 +1,63 @@
++/* Plain HTTP/1.0 client for the local Kayock hub, kept out of drawer.c because Android's
++ * <sys/socket.h> declares send() with the same name as the UI's scene send(). */
++#include "hub_net.h"
++#include <arpa/inet.h>
++#include <netinet/in.h>
++#include <stdio.h>
++#include <string.h>
++#include <sys/socket.h>
++#include <sys/time.h>
++#include <unistd.h>
++
++#define HUB_HOST "10.0.0.157"
++#define HUB_PORT 8098
++
++int hub_http(const char *method, const char *path, const char *body, char *out, size_t cap)
++{
++    int fd = socket(AF_INET, SOCK_STREAM, 0);
++    if (fd < 0) return -1;
++    struct timeval tv = { 2, 0 };
++    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
++    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
++    struct sockaddr_in sa;
++    memset(&sa, 0, sizeof sa);
++    sa.sin_family = AF_INET;
++    sa.sin_port = htons(HUB_PORT);
++    if (inet_pton(AF_INET, HUB_HOST, &sa.sin_addr) != 1 || connect(fd, (struct sockaddr *)&sa, sizeof sa) != 0) {
++        close(fd);
++        return -1;
++    }
++    char req[1024];
++    int n;
++    if (body && body[0]) {
++        n = snprintf(req, sizeof req,
++            "%s %s HTTP/1.0\r\nHost: " HUB_HOST ":%d\r\nContent-Type: application/json\r\n"
++            "Content-Length: %zu\r\nConnection: close\r\n\r\n%s",
++            method, path, HUB_PORT, strlen(body), body);
++    } else {
++        n = snprintf(req, sizeof req,
++            "%s %s HTTP/1.0\r\nHost: " HUB_HOST ":%d\r\nConnection: close\r\n\r\n",
++            method, path, HUB_PORT);
++    }
++    if (n <= 0 || (size_t)n >= sizeof req) { close(fd); return -1; }
++    size_t sent = 0;
++    while (sent < (size_t)n) {
++        ssize_t w = write(fd, req + sent, (size_t)n - sent);
++        if (w <= 0) { close(fd); return -1; }
++        sent += (size_t)w;
++    }
++    char resp[6144];
++    size_t got = 0;
++    while (got < sizeof resp - 1) {
++        ssize_t r = recv(fd, resp + got, sizeof resp - 1 - got, 0);
++        if (r <= 0) break;
++        got += (size_t)r;
++    }
++    close(fd);
++    resp[got] = 0;
++    if (!got || (!strstr(resp, " 200 ") && !strstr(resp, " 201 ") && !strstr(resp, " 204 "))) return -1;
++    char *sep = strstr(resp, "\r\n\r\n");
++    const char *b = sep ? sep + 4 : resp;
++    if (out && cap) snprintf(out, cap, "%s", b);
++    return 0;
++}
+diff --git a/src/ui/hub_net.h b/src/ui/hub_net.h
+new file mode 100644
+index 0000000..e72f908
+--- /dev/null
++++ b/src/ui/hub_net.h
+@@ -0,0 +1,5 @@
++#ifndef HUB_NET_H
++#define HUB_NET_H
++#include <stddef.h>
++int hub_http(const char *method, const char *path, const char *body, char *out, size_t cap);
++#endif
+diff --git a/src/ui/ui.h b/src/ui/ui.h
+index 381c510..cb8322f 100644
+--- a/src/ui/ui.h
++++ b/src/ui/ui.h
+@@ -58,6 +58,7 @@ enum {
+     A_NONE,
+     A_POKE = 1, A_PLAYPAUSE, A_TOMUSIC, A_ANSWER, A_HANGUP, A_TIMERSTOP, A_WAKE,               /* face.c */
+     A_DR_SHADE = 100, A_DR_HOME, A_DR_MUSIC, A_DR_DND, A_DR_SLEEP, A_DR_VOL, A_DR_PLAY, A_DR_NOW, A_DR_FACE,  /* drawer.c */
++    A_DR_BRIGHT, A_DR_SETTINGS, A_DR_RADAR, A_DR_RADIO, A_DR_AUDIOBOOKS, A_DR_CURRENT_INFO,
+     A_M_TAB = 200, A_M_HOME, A_M_PLAY, A_M_PREV, A_M_NEXT, A_M_SHUFFLE, A_M_REPEAT, A_M_SEEK, A_M_VOL,  /* music.c */
+     A_M_CAT, A_M_ITEM, A_M_BACK, A_M_DPLAY, A_M_DSHUF, A_M_DADD, A_M_DRADIO, A_M_QITEM, A_M_QDEL, A_M_QCLEAR,
+     A_M_FIELD, A_M_KEY, A_M_CLEARQ, A_M_KBHIDE, A_M_SPK, A_M_SPKVOL, A_M_GVOL, A_M_LEAVE, A_M_SHEET, A_M_SHADE,
+@@ -127,7 +128,7 @@ struct face { struct anim ew, lh, rh, gx, gy, mw, mh, ma, cr, cg, cb, br; long l
+ /* pos 0 closed .. 1 open, t where it goes; pulling: a finger has it (grab: where on it); from_app: pulled over an app
+  * (from), the picture of it under the drawer */
+ struct drawer { float pos, t, grab, vy; long long ty; int pulling, from_app, go; char from[96], go_pkg[96];
+-                long long vol_sent_at; int vol_drag; float vol_frac; };
++                long long vol_sent_at; int vol_drag; float vol_frac; int br_drag; float br_frac; };
+ 
+ /* ---------------------------------------------------------------- words.c's model */
+ 
+@@ -263,7 +264,8 @@ void fmt_time(char *out, size_t n, long long ms);
+ /* widgets.c */
+ enum { IC_PLAY, IC_PAUSE, IC_NEXT, IC_PREV, IC_SHUFFLE, IC_REPEAT, IC_REPEAT1, IC_NOTE, IC_QUEUE, IC_LIBRARY, IC_SEARCH,
+        IC_SPEAKER, IC_SPEAKERS, IC_HOME, IC_MOON, IC_POWER, IC_BACK, IC_CLOSE, IC_PLUS, IC_CHECK, IC_RADIO, IC_MIC,
+-       IC_PERSON, IC_ALBUM, IC_LIST, IC_BACKSPACE, IC_SHIFT, IC_FACE, IC_MORE, IC_GROUP, IC_DISC, IC_QR };
++       IC_PERSON, IC_ALBUM, IC_LIST, IC_BACKSPACE, IC_SHIFT, IC_FACE, IC_MORE, IC_GROUP, IC_DISC, IC_QR,
++       IC_SUN, IC_GEAR };
+ void icon(struct scene *s, int id, int which, float cx, float cy, float r, uint32_t col, uint32_t bg);   /* id .. id + 7 */
+ /* id .. id + 9 (its icon from id + 1); round_button id .. id + 8 */
+ void button(struct scene *s, int id, float x0, float y0, float x1, float y1, const char *label, int ic, uint32_t bg, uint32_t fg, int act, int arg);
+diff --git a/src/ui/widgets.c b/src/ui/widgets.c
+index 42086c9..9930535 100644
+--- a/src/ui/widgets.c
++++ b/src/ui/widgets.c
+@@ -173,6 +173,21 @@ void icon(struct scene *s, int id, int which, float cx, float cy, float r, uint3
+             rrect(s, id + i, x - 0.15f * r, cy - 0.15f * r, x + 0.15f * r, cy + 0.15f * r, 0.15f * r, col, 255);
+         }
+         break;
++    case IC_SUN:                                                /* brightness: a bright core with four rays */
++        rrect(s, id, cx - 0.3f * r, cy - 0.3f * r, cx + 0.3f * r, cy + 0.3f * r, 0.3f * r, col, 255);
++        rrect(s, id + 1, cx - t / 2, cy - 0.95f * r, cx + t / 2, cy - 0.55f * r, t / 2, col, 255);
++        rrect(s, id + 2, cx - t / 2, cy + 0.55f * r, cx + t / 2, cy + 0.95f * r, t / 2, col, 255);
++        rrect(s, id + 3, cx - 0.95f * r, cy - t / 2, cx - 0.55f * r, cy + t / 2, t / 2, col, 255);
++        rrect(s, id + 4, cx + 0.55f * r, cy - t / 2, cx + 0.95f * r, cy + t / 2, t / 2, col, 255);
++        break;
++    case IC_GEAR:                                               /* settings: a ring, a hub, and four teeth */
++        arc(s, id, cx, cy, 0.52f * r, t * 1.3f, 0, 2 * PI, col, 255);
++        rrect(s, id + 1, cx - 0.16f * r, cy - 0.16f * r, cx + 0.16f * r, cy + 0.16f * r, 0.16f * r, col, 255);
++        rrect(s, id + 2, cx - 0.15f * r, cy - 0.92f * r, cx + 0.15f * r, cy - 0.62f * r, 0.05f * r, col, 255);
++        rrect(s, id + 3, cx - 0.15f * r, cy + 0.62f * r, cx + 0.15f * r, cy + 0.92f * r, 0.05f * r, col, 255);
++        rrect(s, id + 4, cx - 0.92f * r, cy - 0.15f * r, cx - 0.62f * r, cy + 0.15f * r, 0.05f * r, col, 255);
++        rrect(s, id + 5, cx + 0.62f * r, cy - 0.15f * r, cx + 0.92f * r, cy + 0.15f * r, 0.05f * r, col, 255);
++        break;
+     }
+ }
+ 
