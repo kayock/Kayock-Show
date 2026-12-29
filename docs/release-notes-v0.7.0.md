@@ -1,53 +1,70 @@
-# Release notes — v0.7.0 Show settings access update (2026-12-29)
+# Release notes — v0.7.0 Show settings/clock source (2026-12-29)
 
-Base public release: `v0.1.0`. This update publishes notes for the verified stable
-Show settings access work. It does not include any unapproved holiday or roadmap
-candidate.
+Base public release: `v0.1.0`. This update publishes the verified stable Show
+settings access and Engineering Clock source, not only documentation.
 
-## Verified stable changes
+## Verified stable source published
 
-- **Amber Show settings button**: the existing Engineering Clock overlay shows the
-  amber-outlined **Show settings** button, 44 px high, and **Back to clock** closes
-  the same existing settings panel.
-- **Spoken settings access**: local voice phrases such as `open settings`,
-  `show settings` and `open show settings` route through the local hub and open the
-  same settings panel. No second menu was added.
-- **Panel stability**: touch/voice-response interrupts do not close the panel while it
-  is open; the stage tap keeps it open; Back to clock returns to the Bay 07 clock.
-- **Brightness persistence**: brightness changes through the panel persist to the
-  existing Show settings state and restore on reload.
-- **Preserved behaviour**: Bay 07 animation, brightness persistence, camera
-  recognition, Plex audiobooks, local voice, wake words and STOP behavior were not
-  replaced.
+- `assist/extras/__init__.py` — local module loader.
+- `assist/extras/common.py` — local state and helper support.
+- `assist/extras/show_settings.py` — Home Assistant brightness, adaptive
+  brightness and camera setting bridge with `/api/show/settings` and
+  `/api/voice/show-settings`.
+- `assist/extras/standby_clock.py` — Engineering Clock runtime, Bay 07 default,
+  settings persistence, priority arbitration, settings-open route and Kiosk
+  show/restore helper.
+- `assist/standby-clock/index.html` — Show settings menu page structure.
+- `assist/standby-clock/show-settings.js` — display brightness, volume and camera
+  settings UI bindings.
+- `assist/standby-clock/standby-clock.css` — Show settings/priority styling.
+
+The existing documentation, templates and base `v0.1.0` source remain in the
+repository. The local sanitized release set is commit `7865a63`; direct git
+push was unavailable, so the source was published through the authorized
+GitHub integration in commits on `main`.
 
 ## Physical verification
 
-On the physical Echo Show 5:
+The physical Echo Show 5 was tested with the existing voice stack:
 
-1. The wake word and spoken command were transcribed by Home Assistant.
+1. Physical wake word and utterance were transcribed by Home Assistant.
 2. The local intent called the hub settings-open route.
 3. The hub sent keep-awake and show-page commands to Kiosk with `settings=1`.
 4. The spoken confirmation started and finished without closing the panel.
 5. Brightness changed 28 seconds after the reply, proving the settings panel was
    still open and usable after the spoken confirmation.
-6. The amber **Show settings** button and spoken settings command were confirmed
-   working by the device owner.
+6. The amber **Show settings** button and spoken **Echo, open settings** were
+   confirmed working by the device owner.
 
-A later screen showing Command Center while the hub still reported
-`settings_open=true` was traced to leaving the Kiosk page without sending the close
-report; the runtime flag was cleared without changing configuration or user data.
+## Local candidate status after this public update
+
+- **New Year 2027 / January 18 surprise:** deployed locally after this public
+  source update with pre-deploy backups and rollback preserved. The local hub
+  reports prepare `2026-12-31T23:59:50-07:00` and midnight
+  `2027-01-01T00:00:00-07:00` America/Denver. No event state files were created
+  and the real event was not consumed. January 18 remains intact. This candidate
+  is not part of the published stable source.
+- **Nightlight and voice-command guide:** qualified locally on the physical Show
+  with backups preserved. Nightlight was verified at 15% with real brightness
+  restore to 100% and return to Bay 07; voice guide page and HA routing were
+  verified. Both remain reversible local candidates, not part of the published
+  stable source.
+
+## Not yet published / remaining limitations
+
+- The large clock visual bundles (`engine.js`, `renderer.js`,
+  `mockup-atlases.js`, `mockup-renderers.js`, `standby-clock.js`) and the local
+  `assist/voice_commands.py` router remain only in the local release set, not yet
+  published here.
+- Roadmap items for interactive Pueblo radar/alerts/proactive warnings, native
+  pull-down drawer, Radio Browser/stations/scanners and Bluetooth call voice
+  commands are not completed; existing `radar.py`, `radio_watch.py` (future
+  receivers placeholder) and `bluetooth_calling.py` adapter foundations remain
+  local candidates/unqualified.
 
 ## Rollback
 
-Back up the affected `assist/` paths and hub state before applying the source update
-to an installation. To roll back, restore those files, restart the hub and reload
-the Show page. Settings changes write only local hub state and do not migrate or
-delete user data.
-
-## Not included / not approved
-
-- New Year 2027 and January 18 birthday candidate: previewed on the physical Show
-  and kept as a separate local candidate; not deployed and not included here.
-- Weather radar upgrade, native pull-down changes, nightlight, Radio Browser and
-  scanner support, Bluetooth calls, and the full `what can I say` voice guide:
-  roadmap candidates only; not verified for deployment.
+Before applying updates to an existing installation, back up the affected
+`assist/` paths and hub state. Restore those files and restart the hub; then
+reload the Show page. The update writes only local hub state and does not
+migrate or delete user data.
