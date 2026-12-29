@@ -1,0 +1,27 @@
+name: unpack-rendering-source
+on: push
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode and commit rendering source
+        shell: bash
+        run: |
+          set -euo pipefail
+          d=assist/standby-clock/.unpack
+          for f in standby-clock.js renderer.js mockup-atlases.js mockup-renderers.js; do
+            [ -f "$d/$f.b64" ] || { echo "missing $f.b64; waiting"; exit 0; }
+          done
+          for f in standby-clock.js renderer.js mockup-atlases.js mockup-renderers.js; do
+            base64 -d "$d/$f.b64" | gunzip > "assist/standby-clock/$f"
+          done
+          rm -rf "$d"
+          git rm -f .github/workflows/unpack-rendering-source.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assist/standby-clock/standby-clock.js assist/standby-clock/renderer.js assist/standby-clock/mockup-atlases.js assist/standby-clock/mockup-renderers.js
+          git commit -m "Publish remaining sanitized stable clock rendering source"
+          git push
