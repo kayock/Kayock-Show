@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Kayock Standby Clock</title>
+<link rel="stylesheet" href="/standby-clock/standby-clock.css">
+</head>
+<body data-standby-mode="expressive_eyes" data-clock-visible="false" data-priority="">
+  <div id="stage">
+    <canvas id="clock" width="480" height="240" aria-label="Kayock Engineering Clock standby screen" hidden></canvas>
+    <canvas id="digits-layer" width="480" height="240" aria-hidden="true" hidden></canvas>
+    <canvas id="fx-layer" width="480" height="240" aria-hidden="true" hidden></canvas>
+    <div id="priority-screen" hidden>
+      <div class="eyes" aria-hidden="true"><span class="eye"></span><span class="eye"></span></div>
+      <div id="priority-title">Expressive Eyes</div>
+      <div id="priority-detail">Expressive Eyes is the default standby mode.</div>
+      <div id="priority-actions">
+        <button id="priority-return" type="button">Return to standby</button>
+      </div>
+    </div>
+  </div>
+
+  <button id="preview-toggle" type="button" aria-controls="settings-panel" aria-expanded="false" aria-label="Show settings">Show settings</button>
+
+  <aside id="settings-panel" aria-label="Show settings" hidden>
+    <button id="panel-close" class="close-panel" type="button">Back to clock</button>
+    <h2>SHOW MENU · v0.7.0</h2>
+    <p class="hint">Local settings for this Show. Expressive Eyes stays the default standby mode; Bay 07 is the default Engineering Clock style.</p>
+
+    <nav class="panel-nav" aria-label="Settings screens">
+      <button type="button" class="nav-btn active" data-screen="display" aria-pressed="true">Display</button>
+      <button type="button" class="nav-btn" data-screen="standby" aria-pressed="false">Standby &amp; theme</button>
+      <button type="button" class="nav-btn" data-screen="clock" aria-pressed="false">Clock</button>
+      <button type="button" class="nav-btn" data-screen="volume" aria-pressed="false">Volume</button>
+      <button type="button" class="nav-btn" data-screen="camera" aria-pressed="false">Camera</button>
+    </nav>
+
+    <section class="panel-screen" data-panel-screen="display">
+      <h3>Display</h3>
+      <div class="row">
+        <label for="display-brightness">Display brightness</label>
+        <output id="display-brightness-value" for="display-brightness" aria-live="polite">--%</output>
+      </div>
+      <input id="display-brightness" type="range" min="1" max="100" step="1" value="50"
+        aria-label="Display brightness percentage" aria-valuetext="Unavailable" disabled>
+      <p class="hint">Controls the actual Show screen backlight and saves the selected percentage.</p>
+      <div id="display-brightness-error" class="status" role="status" hidden></div>
+      <div class="row">
+        <label for="adaptive-brightness">Adaptive brightness</label>
+        <input id="adaptive-brightness" type="checkbox" aria-label="Adaptive brightness" disabled>
+      </div>
+      <div id="adaptive-brightness-error" class="status" role="status" hidden></div>
+    </section>
+
+    <section class="panel-screen" data-panel-screen="standby" hidden>
+      <h3>Standby</h3>
+      <div class="row">
+        <label for="standby_mode">Standby mode</label>
+        <select id="standby_mode">
+          <option value="expressive_eyes">Expressive Eyes (default)</option>
+          <option value="engineering_clock">Engineering Clock (optional)</option>
+        </select>
+      </div>
+      <p class="hint">Bay 07 is the default Engineering Clock style. Settings persist in this browser and in the local hub settings file.</p>
+
+      <h3>Engineering Clock art / theme</h3>
+      <div class="row">
+        <label for="art_style">Art style</label>
+        <select id="art_style">
+          <option value="bay">Bay 07 (default)</option>
+          <option value="horology">Atelier No. 7</option>
+          <option value="iso">Iso Deck</option>
+          <option value="classic">Classic</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="panel-screen" data-panel-screen="clock" hidden>
+      <h3>Clock settings</h3>
+      <div class="row">
+        <label for="use_24h">Time format</label>
+        <select id="use_24h">
+          <option value="0">12-hour</option>
+          <option value="1">24-hour</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="palette">Palette</label>
+        <select id="palette">
+          <option value="bridge_amber">Bridge Amber</option>
+          <option value="starfleet_teal">Starfleet Teal</option>
+          <option value="crimson_alert">Crimson Alert</option>
+          <option value="mono_green">Mono Green</option>
+          <option value="night_blue">Night Blue</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="brightness">Clock artwork brightness</label>
+        <input id="brightness" type="range" min="15" max="100" step="1" value="85" aria-label="Clock artwork brightness">
+      </div>
+      <p class="hint">This dims the clock drawing only. Use Display brightness for the actual screen backlight.</p>
+      <div class="row">
+        <label for="animation">Animation</label>
+        <select id="animation">
+          <option value="full">Full</option>
+          <option value="calm">Calm</option>
+          <option value="off">Off (still frame)</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="animation_speed">Animation speed</label>
+        <input id="animation_speed" type="range" min="0.5" max="2" step="0.05" value="1">
+      </div>
+      <div class="row">
+        <label for="show_date">Show date plate</label>
+        <input id="show_date" type="checkbox" checked>
+      </div>
+
+      <h3>Local cards</h3>
+      <div class="row">
+        <label for="show_temperature">Show temperature</label>
+        <input id="show_temperature" type="checkbox">
+      </div>
+      <div class="row">
+        <label for="temperature_f">Temperature °F</label>
+        <input id="temperature_f" type="number" min="-40" max="140" step="1" value="72">
+      </div>
+      <div class="row">
+        <label for="show_humidity">Show humidity</label>
+        <input id="show_humidity" type="checkbox">
+      </div>
+      <div class="row">
+        <label for="humidity_pct">Humidity %</label>
+        <input id="humidity_pct" type="number" min="0" max="100" step="1" value="38">
+      </div>
+    </section>
+
+    <section class="panel-screen" data-panel-screen="volume" hidden>
+      <h3>Volume</h3>
+      <div class="row">
+        <label for="volume-target">Volume target</label>
+        <select id="volume-target">
+          <option value="media">Media</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="volume-value">Level</label>
+        <output id="volume-value-readout" for="volume-value" aria-live="polite">--%</output>
+      </div>
+      <input id="volume-value" type="range" min="0" max="100" step="1" value="50"
+        aria-label="Selected volume percentage" aria-valuetext="Unavailable" disabled>
+      <p id="volume-note" class="hint">Loading available volume controls from the hub…</p>
+      <div id="volume-error" class="status" role="status" hidden></div>
+    </section>
+
+    <section class="panel-screen" data-panel-screen="camera" hidden>
+      <h3>Camera look</h3>
+      <div class="row">
+        <label for="camera-enabled">Allow request-triggered camera look</label>
+        <input id="camera-enabled" type="checkbox" aria-label="Allow request-triggered camera look">
+      </div>
+      <p class="hint">One snapshot per spoken or button request. No continuous recording and no preview stream. If the Show camera permission is off, the reply says camera access is unavailable.</p>
+      <div id="camera-status" class="status" role="status">Loading camera status…</div>
+      <div class="row">
+        <button id="camera-snapshot" type="button">Take one snapshot</button>
+      </div>
+      <div id="camera-result" class="status" role="status" aria-live="polite" hidden></div>
+    </section>
+
+    <div id="status" class="status" aria-live="polite"></div>
+  </aside>
+
+  <script src="/standby-clock/engine.js"></script>
+  <script src="/standby-clock/renderer.js"></script>
+  <script src="/standby-clock/mockup-atlases.js"></script>
+  <script src="/standby-clock/mockup-renderers.js"></script>
+  <script src="/standby-clock/standby-clock.js"></script>
+  <script src="/standby-clock/show-settings.js"></script>
+</body>
+</html>
