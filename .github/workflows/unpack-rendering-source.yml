@@ -17,9 +17,8 @@ jobs:
             cat "$d/$f".* | gunzip > "assist/standby-clock/$f"
           done
           rm -rf "$d"
-          git rm -f .github/workflows/unpack-rendering-source.yml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assist/standby-clock/standby-clock.js assist/standby-clock/renderer.js assist/standby-clock/mockup-atlases.js assist/standby-clock/mockup-renderers.js
+          git add -A
           git commit -m "Publish remaining sanitized stable clock rendering source"
           git push
