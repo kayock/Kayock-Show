@@ -14,7 +14,7 @@ jobs:
           d=assist/standby-clock/.unpack
           [ -f "$d/complete" ] || { echo "chunks not complete; waiting"; exit 0; }
           for f in standby-clock.js renderer.js mockup-atlases.js mockup-renderers.js; do
-            cat "$d/$f.b64".* | base64 -d | gunzip > "assist/standby-clock/$f"
+            cat "$d/$f".* | gunzip > "assist/standby-clock/$f"
           done
           rm -rf "$d"
           git rm -f .github/workflows/unpack-rendering-source.yml
