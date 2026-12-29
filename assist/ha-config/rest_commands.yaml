@@ -98,12 +98,13 @@ kayock_voice_radio:
   method: GET
   timeout: 15
 
-# Selects a lawful public Pueblo-area scanner feed only if one is directly
-# playable; otherwise reports truthfully that none is available.
+# Plays Pueblo County Public Safety feed 47719 through Broadcastify's web player
+# in the Show browser using the owner's sign-in; encrypted city police/fire stay
+# unavailable.
 kayock_voice_scanner:
   url: "http://127.0.0.1:8098/api/voice/scanner"
   method: GET
-  timeout: 15
+  timeout: 50
 
 kayock_voice_guide:
   url: "http://127.0.0.1:8098/api/voice/guide?open=1"

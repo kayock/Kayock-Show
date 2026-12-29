@@ -603,7 +603,7 @@
 
 - id: kayock_voice_scanner
   alias: "Kayock voice: public Pueblo-area scanner"
-  description: "Selects a lawful public Pueblo-area scanner feed if directly playable; otherwise says none is available; never Plex."
+  description: "Plays Pueblo County Public Safety feed 47719 through Broadcastify's web player in the Show browser with the owner's free sign-in; encrypted city police/fire stay unavailable; never Plex."
   mode: single
   triggers:
     - trigger: conversation

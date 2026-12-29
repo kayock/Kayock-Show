@@ -566,9 +566,9 @@ def run_hub_command(hub_url: str, cmd: dict[str, Any], timeout: float = 10.0) ->
             out["action"] = action
             return out
         if kind == "scanner":
-            code, raw = hub_request(base, "GET", "/api/voice/scanner", timeout=max(timeout, 15.0))
+            code, raw = hub_request(base, "GET", "/api/voice/scanner", timeout=max(timeout, 50.0))
             out = _hub_text({"ok": code == 200, "text": raw.decode("utf-8", "replace")},
-                            "No playable public Pueblo-area scanner feed is available right now.")
+                            "The county scanner could not start right now.")
             out["mode"] = "scanner"
             return out
         if kind == "show_panel":
@@ -756,7 +756,7 @@ def run_hub_command(hub_url: str, cmd: dict[str, Any], timeout: float = 10.0) ->
         if kind == "radio":
             return {"ok": False, "text": "Radio is not available right now.", "error": type(exc).__name__}
         if kind == "scanner":
-            return {"ok": False, "text": "No playable public Pueblo-area scanner feed is available right now.", "error": type(exc).__name__}
+            return {"ok": False, "text": "The county scanner could not start right now.", "error": type(exc).__name__}
         if kind == "show_panel":
             return {"ok": False, "text": "That Show page could not open right now.", "error": type(exc).__name__}
         if kind == "vision":

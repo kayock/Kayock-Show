@@ -22,6 +22,12 @@
   "fleet_cache_seconds": 10,
   "echo_media_player": "media_player.echo_show_5_media_player",
   "echo_tts_entity": "tts.kayock_voice",
+  "broadcastify": {
+    "enabled": true,
+    "feed_id": 47719,
+    "session_file": "",
+    "timeout_seconds": 15
+  },
   "radio_browser": {
     "base_url": "https://de1.api.radio-browser.info/json",
     "timeout_seconds": 8,
@@ -37,7 +43,7 @@
         "lawful_public": true,
         "coverage": ["Pueblo County Sheriff", "Pueblo West Fire", "Pueblo Rural Fire", "Beulah Fire", "Rye Fire", "Edison Fire", "Boone Fire", "West Park Fire", "Red Creek Fire", "ESB Fire/SAR/Dive", "TTC Fire", "Beulah EMS", "Pueblo County mutual aid"],
         "encrypted_unavailable": ["Pueblo Police Department channels", "Pueblo Fire Department channels", "Pueblo County Sheriff SWAT channel", "Excluded tactical, narcotics, and investigative channels"],
-        "note": "Public Broadcastify feed page verified online. The static audio URL requires a Broadcastify login (HTTP 401), and the page player session requires authentication; no direct unauthenticated audio stream is configured. City of Pueblo Police and Fire are encrypted and unavailable. Some channels are muted during active fire incidents."
+        "note": "Priority county feed. Plays through Broadcastify's own web player in the Show browser with the owner's free Broadcastify sign-in (no paid subscription). Broadcastify blocks direct programmatic audio access (HTTP 403), so no stream URL is fetched or stored. City of Pueblo Police and Fire are encrypted and unavailable. Some channels are muted during active fire incidents."
       },
       {
         "id": "broadcastify-47703-pueblo-area-interop-fire-airband",

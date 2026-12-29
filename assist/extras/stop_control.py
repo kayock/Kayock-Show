@@ -28,6 +28,7 @@ _LIB_ACTIONS = (
     ("nemotron_direct", ("cancel", "cancel_pending", "cancel_all")),
     ("story_mode", ("stop_story", "stop")),
     ("audiobook_mode", ("stop_playback", "stop")),
+    ("radio_browser", ("close_scanner",)),
 )
 
 

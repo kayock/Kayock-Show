@@ -372,6 +372,41 @@ def open_settings(ctx: dict[str, Any]) -> dict[str, Any]:
             "error": err or "showLinkPage failed", "text": "Show settings could not open."}
 
 
+def mark_special_page_active(ctx: dict[str, Any], reason: str = "scanner_player") -> dict[str, Any]:
+    """Keep the standby worker from covering a page shown in Kiosk's main WebView."""
+    now = _now(ctx)
+    with _LOCK:
+        _RUNTIME["interrupt_epoch"] = int(_RUNTIME.get("interrupt_epoch", 0)) + 1
+        _RUNTIME["showing"] = False
+        _RUNTIME["settings_open"] = False
+        _RUNTIME["special_page"] = reason
+        _RUNTIME["visible"] = True
+        _RUNTIME["generation"] = int(_RUNTIME.get("generation", 0)) + 1
+        _RUNTIME["last_show_at"] = now
+        _RUNTIME["last_reason"] = reason
+        _RUNTIME["last_error"] = None
+        _RUNTIME["last_kiosk_error"] = None
+        _RUNTIME["blocker"] = None
+        _RUNTIME["next_show_attempt_at"] = 0.0
+    _WAKE.set()
+    return {"ok": True, "visible": True, "special_page": reason}
+
+
+def clear_special_page(ctx: dict[str, Any], reason: str = "scanner_player") -> dict[str, Any]:
+    now = _now(ctx)
+    with _LOCK:
+        if _RUNTIME.get("special_page") != reason:
+            return {"ok": True, "cleared": False}
+        _RUNTIME["interrupt_epoch"] = int(_RUNTIME.get("interrupt_epoch", 0)) + 1
+        _RUNTIME["special_page"] = None
+        _RUNTIME["visible"] = False
+        _RUNTIME["generation"] = int(_RUNTIME.get("generation", 0)) + 1
+        _RUNTIME["last_hide_at"] = now
+        _RUNTIME["last_reason"] = reason + "_done"
+    _WAKE.set()
+    return {"ok": True, "cleared": True}
+
+
 def show_special_page(ctx: dict[str, Any], url: str, reason: str = "special_page") -> dict[str, Any]:
     """Show a scheduled local page (e.g. New Year) without replacing the clock page."""
     now = _now(ctx)
@@ -506,7 +541,8 @@ def _run_adb(ctx: dict[str, Any], shell_args: list[str], label: str) -> bool:
         return False
     adb_path = Path(adb)
     if not adb_path.is_absolute():
-        candidates = [Path.cwd() / adb_path, Path(__file__).resolve().parents[3] / adb_path]
+        candidates = [Path.cwd() / adb_path, Path(__file__).resolve().parents[4] / adb_path,
+                      Path("/home/future/Projects/echo-show-5-conversion") / adb_path]
         adb_path = next((q for q in candidates if q.exists()), candidates[0])
     if not adb_path.exists():
         _record_command(label, False, "adb binary not found")
